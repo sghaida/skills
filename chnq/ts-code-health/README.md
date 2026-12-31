@@ -1,5 +1,9 @@
 # TypeScript and React Code Health
 
+See the [example scans](examples/README.md) for copyable commands and the
+[report interpretation reference](references/reporting.md) for what to include
+when sharing results.
+
 `ts-code-health` measures structural maintainability in the `.ts` and `.tsx`
 files selected by one `tsconfig.json`. It requires Node.js 22.18 or newer.
 It reads project files without executing target code, running a build, or

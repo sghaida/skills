@@ -99,7 +99,7 @@ jobs:
           staging="$RUNNER_TEMP/$name"
           mkdir -p "$staging/scripts"
           cp SKILL.md README.md package.json package-lock.json "$staging/"
-          cp -R dist "$staging/"
+          cp -R dist examples references "$staging/"
           cp scripts/analyze.sh "$staging/scripts/"
           chmod +x "$staging/scripts/analyze.sh"
           tar -C "$RUNNER_TEMP" -czf "$GITHUB_WORKSPACE/$name.tar.gz" "$name"

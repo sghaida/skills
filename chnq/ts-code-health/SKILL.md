@@ -52,6 +52,10 @@ claims, and are not comparable with Go scores.
 
 The analyzer does not execute target code. Node.js 22.18 or newer is required.
 See the [CLI guide](README.md) for source setup, policy keys, and cache options.
+See the [example scans](examples/README.md) for runnable commands and the
+[report interpretation reference](references/reporting.md) for how to present
+the results.
+
 ## Local full reports
 
 The installed launcher creates `.code-health/ts-full-scan.json` beside the

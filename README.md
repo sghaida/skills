@@ -1330,6 +1330,8 @@ skills/
     ├── ts-code-health/
     │   ├── package.json
     │   ├── src/
+    │   ├── references/
+    │   ├── examples/
     │   └── test/
     └── scripts/analyze.sh     # compatibility launcher
 ```
