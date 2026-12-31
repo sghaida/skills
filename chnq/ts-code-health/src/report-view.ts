@@ -90,7 +90,8 @@ function resolveSelection(project: ProjectReport, options: ViewOptions): File[] 
   if (!options.selection) return project.files;
   const { kind, path } = options.selection;
   const rel = relative(options.root, resolve(options.root, path)).split(sep).join("/") || ".";
-  if (rel === ".." || rel.startsWith("../") || isAbsolute(rel)) {
+  if ((rel === ".." || rel.startsWith("../") || isAbsolute(rel)) &&
+      !project.files.some((file) => kind === "file" ? file.path === rel : directory(file.path) === rel)) {
     throw new Error(`Selected ${kind} is outside the project: ${path}`);
   }
   const files = project.files.filter((file) => kind === "file" ? file.path === rel : directory(file.path) === rel);
