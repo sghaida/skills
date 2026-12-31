@@ -155,6 +155,9 @@ func hasSpecDocumentation(declaration *ast.GenDecl, spec ast.Spec) bool {
 	if declaration.Doc != nil {
 		doc = declaration.Doc
 	}
+	if typeSpec, ok := spec.(*ast.TypeSpec); ok && typeSpec.Doc != nil {
+		doc = typeSpec.Doc
+	}
 	if valueSpec, ok := spec.(*ast.ValueSpec); ok && valueSpec.Doc != nil {
 		doc = valueSpec.Doc
 	}
@@ -173,7 +176,14 @@ func countIgnoredReturnValues(assignment *ast.AssignStmt, file *sourceFile) {
 // ignoredcallat handles ignored call at
 func ignoredCallAt(assignment *ast.AssignStmt, lhs ast.Expr, index int) bool {
 	ident, ok := lhs.(*ast.Ident)
-	if !ok || ident.Name != "_" || index >= len(assignment.Rhs) {
+	if !ok || ident.Name != "_" {
+		return false
+	}
+	if len(assignment.Rhs) == 1 {
+		_, ok = assignment.Rhs[0].(*ast.CallExpr)
+		return ok
+	}
+	if index >= len(assignment.Rhs) {
 		return false
 	}
 	_, ok = assignment.Rhs[index].(*ast.CallExpr)
