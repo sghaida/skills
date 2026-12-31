@@ -108,7 +108,11 @@ function readView(values: ArgumentValues, root: string): ViewOptions {
 
 /** Prevents inspection from being combined with options that request an actual scan. */
 function validateCacheInfo(values: ArgumentValues, view: ViewOptions): void {
-  if (values.check || view.selection !== undefined || values.cache === false || view.failUnder !== undefined || values["include-git-churn"]) {
+  const requiresScan = [
+    values.check, view.selection !== undefined, values.cache === false,
+    view.failUnder !== undefined, values["include-git-churn"],
+  ].includes(true);
+  if (requiresScan) {
     throw new Error("--cache-info cannot be combined with checks, selections, Git churn, or --no-cache");
   }
 }

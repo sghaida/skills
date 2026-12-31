@@ -45,6 +45,8 @@ The policy must resolve to a regular file within that root.
   - `jscpd-rs` invokes the installed `jscpd` executable for broader clone
     detection. Install it with `make install-jscpd-rs`. The detector runs from
     a temporary directory with an isolated config and skips symlinked sources.
+    The launcher passes scan paths as arguments without a shell. Only put
+    trusted executables in `PATH` or your local user installation directories.
 - `minimum_score` is required and must be between `0.0` and `10.0`. It is the
   minimum acceptable aggregate health score for the complete project.
 - `minimum_dimensions` is optional. Each configured dimension must be between

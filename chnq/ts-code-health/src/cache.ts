@@ -62,6 +62,19 @@ function isCount(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
+/** Pairs validated clone counts with functions before mutating any metrics. */
+function readCloneCounts(value: unknown, functions: readonly FunctionMetrics[]) {
+  if (!Array.isArray(value) || value.length !== functions.length) return undefined;
+  const counts: readonly unknown[] = value;
+  const entries: { fn: FunctionMetrics; count: number }[] = [];
+  for (const [index, fn] of functions.entries()) {
+    const count = counts.at(index);
+    if (!isCount(count) || count > fn.body_tokens) return undefined;
+    entries.push({ fn, count });
+  }
+  return entries;
+}
+
 /** Checks source health counters and that documented exports are a subset of exports. */
 function isFileHealth(health: unknown): boolean {
   if (!isObject(health)) return false;
@@ -209,11 +222,14 @@ export class SnapshotCache implements MetricsCache {
     const key = hash(JSON.stringify([...this.#next].map(([file, value]) => [file, value.hash])));
     const cached = this.#prior.clones;
     if (this.#reused === this.#next.size && isObject(cached) && cached.key === key) {
-      const { counts } = cached;
-      if (Array.isArray(counts) && counts.length === functions.length &&
-          functions.every((fn, index) => isCount(counts[index]) && counts[index] <= fn.body_tokens)) {
+      const entries = readCloneCounts(cached.counts, functions);
+      if (entries) {
         let total = 0;
-        functions.forEach((fn, index) => { fn.duplicated_tokens = counts[index]; total += counts[index]; });
+        const counts = entries.map(({ fn, count }) => {
+          fn.duplicated_tokens = count;
+          total += count;
+          return count;
+        });
         this.#clones = { key, counts };
         this.#reusedClones = true;
         return total;
@@ -294,7 +310,7 @@ export class SnapshotCache implements MetricsCache {
       files: Object.fromEntries(this.#next),
       clones: this.#clones,
       report: this.#report,
-    }), { mode: 0o600 });
+    }), { flag: "wx", mode: 0o600 });
     if (this.#custom && this.#prior.status === "missing") linkSync(file, this.#path);
     else renameSync(file, this.#path);
   }

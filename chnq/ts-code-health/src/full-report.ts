@@ -20,7 +20,7 @@ function writeManagedFile(path: string, data: string): void {
   const staging = mkdtempSync(join(dirname(path), ".report-"));
   try {
     const file = join(staging, basename(path));
-    writeFileSync(file, data, { mode: 0o600 });
+    writeFileSync(file, data, { flag: "wx", mode: 0o600 });
     renameSync(file, path);
   } finally {
     rmSync(staging, { recursive: true, force: true });

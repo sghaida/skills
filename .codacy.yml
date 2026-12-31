@@ -1,6 +1,6 @@
 ---
 exclude_paths:
-  # CLAUDE.md is a symlink to AGENTS.md; analyze the canonical instructions once.
+  # CLAUDE.md imports AGENTS.md; analyze the canonical instructions once.
   - "CLAUDE.md"
   - "**/*_test.go"
   - "**/testdata/**"

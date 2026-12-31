@@ -351,6 +351,9 @@ test("inspects and bypasses a custom cache without overwriting unrelated files",
     path: realpathSync(join(cwd, "metrics.json")), status: "compatible", file_snapshots: 1,
     cached_duplication: true, cached_report: true,
   });
+  const selectedInfo = scan("--cache-info", "--no-check", "--file", "app.ts");
+  assert.equal(selectedInfo.status, 2, selectedInfo.stderr);
+  assert.match(selectedInfo.stderr, /--cache-info cannot be combined/);
   const bypass = scan("--format", "json", "--no-cache", "--cache-debug", "--cache-file", "metrics.json");
   assert.equal(bypass.status, 0, bypass.stderr);
   assert.equal(bypass.stdout, cold.stdout);
@@ -359,4 +362,26 @@ test("inspects and bypasses a custom cache without overwriting unrelated files",
   assert.equal(unrelated.status, 0, unrelated.stderr);
   assert.match(unrelated.stderr, /Ignoring invalid/);
   assert.equal(readFileSync(join(cwd, "keep.json"), "utf8"), '{"keep":true}');
+});
+
+test("recomputes invalid cached clone counts without changing the report", (t) => {
+  const { cwd, scan } = project(t, {
+    "tsconfig.json": '{"files":["app.ts"]}',
+    "app.ts": "export const one = () => 1;\nexport const two = () => 2;",
+  });
+  const cachedScan = () => scan("--format", "json", "--cache-file", "metrics.json", "--cache-debug");
+  const cold = cachedScan();
+  assert.equal(cold.status, 0, cold.stderr);
+  const cachePath = join(cwd, "metrics.json");
+  for (const count of ["1", 1_000]) {
+    const cache = JSON.parse(readFileSync(cachePath, "utf8"));
+    delete cache.report;
+    cache.clones.counts[1] = count;
+    writeFileSync(cachePath, JSON.stringify(cache));
+    const recovered = cachedScan();
+    assert.equal(recovered.status, 0, recovered.stderr);
+    assert.match(recovered.stderr, /Ignoring invalid TypeScript duplication cache entry/);
+    assert.match(recovered.stderr, /project duplication: RECOMPUTED/);
+    assert.equal(recovered.stdout, cold.stdout);
+  }
 });
