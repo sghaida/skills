@@ -1359,6 +1359,8 @@ make install-hooks
 ```
 
 GitHub Actions runs the same precheck and publishes Go coverage to Codacy.
+Keep the Go module path aligned with `chnq/go-code-health` so the reporter
+can match coverage entries to files in the repository.
 Add a repository secret named `CODACY_PROJECT_TOKEN` before enabling the
 Codacy upload step.
 
