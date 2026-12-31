@@ -45,8 +45,10 @@ export interface FileSnapshot {
 /** Defines the two reuse points for file measurements and project-wide duplication. */
 export interface MetricsCache {
   /** Retrieves or measures a file snapshot keyed by its path and source contents. */
+  // eslint-disable-next-line no-unused-vars -- Parameter names describe the interface contract.
   measure(file: string, text: string, read: () => FileSnapshot): FileSnapshot;
   /** Restores or computes duplicate-token counts for the current functions. */
+  // eslint-disable-next-line no-unused-vars -- Parameter names describe the interface contract.
   duplication(functions: readonly FunctionMetrics[], compute: () => number): number;
 }
 
@@ -195,6 +197,7 @@ function measureFile(source: SourceFile): FileSnapshot {
 }
 
 /** Visits every full clone window within one uninterrupted token sequence. */
+// eslint-disable-next-line no-unused-vars -- The callback type names the key passed to the implementation.
 function forEachWindow(segment: readonly number[], visit: (key: string, start: number) => void): void {
   for (let start = 0; start + windowTokens <= segment.length; start++) {
     visit(segment.slice(start, start + windowTokens).join(","), start);
@@ -267,7 +270,9 @@ function mapFileFunctions(snapshot: FileSnapshot, dictionary: Map<string, number
   return snapshot.functions.map((model) => ({
     metrics: { ...model.metrics, duplicated_tokens: 0 },
     segments: model.segments.map((segment) => segment.map((local) => {
+      // eslint-disable-next-line security/detect-object-injection -- Token IDs are numeric and cached IDs are bounds-checked on load.
       const id = ids[local];
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- Indexed access may return undefined at runtime.
       if (id === undefined) throw new Error(`Unknown duplication token in ${file}`);
       return id;
     })),

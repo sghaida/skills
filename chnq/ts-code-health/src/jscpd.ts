@@ -58,12 +58,15 @@ function stageSources(sources: ReadonlyMap<string, SourceFile>, staging: string)
   const input = join(staging, "sources");
   const output = join(staging, "report");
   const config = join(staging, "config.json");
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Fixed directory name inside private detector staging.
   mkdirSync(input);
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Exclusive write of a fixed config inside private detector staging.
   writeFileSync(config, "{}", { flag: "wx" });
   const originals = new Map<string, string>();
   for (const [file, source] of sources) {
     const name = `${originals.size}${file.endsWith(".tsx") ? ".tsx" : ".ts"}`;
     originals.set(name, file);
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Staged basenames are generated numbers with fixed extensions.
     writeFileSync(join(input, name), source.text, { flag: "wx" });
   }
   return { input, output, config, originals };

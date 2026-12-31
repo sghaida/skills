@@ -164,6 +164,8 @@ func runJSCPD(path, root, reportDir string) error {
 	}
 	var stderr bytes.Buffer
 	const ignoredPaths = ".github/**,.git/**,**/.build/**,**/vendor/**,**/node_modules/**"
+	// The installed detector is resolved from trusted search locations; scan paths are separate arguments, never shell input.
+	// nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command, go_subproc_rule-subproc
 	cmd := exec.CommandContext(context.Background(), path, "--config", filepath.Join(reportDir, "config.json"),
 		"--format", "go", "--ignore", ignoredPaths, "--noSymlinks", "--reporters", "json", "--output", reportDir, input)
 	cmd.Dir = reportDir

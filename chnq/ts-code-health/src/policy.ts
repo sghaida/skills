@@ -14,10 +14,13 @@ export function isDuplicationEngine(value: unknown): value is DuplicationEngine 
 
 /** Falls back to the nearest Git root's policy when no config-local policy exists. */
 export function resolvePolicyPath(local: string): string {
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Locate the policy beside the selected config without following the final symlink.
   if (lstatSync(local, { throwIfNoEntry: false })) return local;
   for (let dir = dirname(local); ; dir = dirname(dir)) {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Inspect only the fixed Git marker while walking ancestors.
     if (lstatSync(join(dir, ".git"), { throwIfNoEntry: false })) {
       const rootPolicy = join(dir, ".ts-code-health.json");
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- Probe the fixed policy name at the nearest Git root.
       return lstatSync(rootPolicy, { throwIfNoEntry: false }) ? rootPolicy : local;
     }
     if (dir === dirname(dir)) return local;
@@ -29,6 +32,7 @@ interface Threshold {
   name: string;
   operator: ">=" | "<=";
   threshold: number;
+  // eslint-disable-next-line no-unused-vars -- Parameter name is part of a callback type, not a runtime binding.
   measure: (report: ProjectReport) => number | null;
 }
 
@@ -142,7 +146,9 @@ function dimensionThresholds(value: Record<string, unknown>): Threshold[] {
   return dimensions.filter((dimension) => Object.hasOwn(minimums, dimension)).map((dimension) => ({
     name: `minimum_dimensions.${dimension}`,
     operator: ">=",
+    // eslint-disable-next-line security/detect-object-injection -- Reads an own property for a known scoring dimension.
     threshold: scoreThreshold(`minimum_dimensions.${dimension}`, minimums[dimension]),
+    // eslint-disable-next-line security/detect-object-injection -- The captured dimension comes from the fixed dimension list.
     measure: (report) => report.dimensions[dimension],
   }));
 }
@@ -171,6 +177,7 @@ function healthThresholds(value: Record<string, unknown>): Threshold[] {
   if (!isObject(limits)) throw new Error("health_thresholds must be an object");
   return Object.keys(limits).sort().map((name) => {
     if (!isHealthField(name)) throw new Error(`Unknown health threshold: ${name}`);
+    // eslint-disable-next-line security/detect-object-injection -- Keys are own policy fields verified against the measurement allowlist.
     return { name, operator: name.startsWith("minimum_") ? ">=" : "<=", threshold: healthLimit(name, limits[name]), measure: healthFields[name] };
   });
 }

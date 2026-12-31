@@ -176,6 +176,7 @@ function loadProjects(compiler: API, entry: string, workspace: boolean): Map<str
 /** Resolves both directory and explicit config-file references. */
 function referenceConfig(reference: string): string {
   const path = resolve(reference);
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Classify a reference from the caller-selected config; this only reads metadata.
   return path.endsWith(".json") || lstatSync(path, { throwIfNoEntry: false })?.isFile()
     ? path : join(path, "tsconfig.json");
 }

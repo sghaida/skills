@@ -12,6 +12,7 @@ function findPackage(root: string, start: string, manifests: Map<string, string 
       break;
     }
     visited.push(dir);
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Check metadata for a fixed manifest name within the workspace.
     if (lstatSync(join(dir, "package.json"), { throwIfNoEntry: false })?.isFile()) {
       owner = relative(root, dir).split(sep).join("/") || ".";
       break;

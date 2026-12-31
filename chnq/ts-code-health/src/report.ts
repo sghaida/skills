@@ -61,7 +61,9 @@ function compareText(left: string, right: string): number {
 
 /** Describes the per-program import resolver for a selected source. */
 interface Resolution {
+  // eslint-disable-next-line no-unused-vars, @typescript-eslint/no-redundant-type-constituents -- Typed callback may not resolve a module.
   resolveModule: (node: StringLiteralLikeNode) => ResolvedModule | undefined;
+  // eslint-disable-next-line no-unused-vars -- Parameter name belongs to the callback type.
   hasAmbientModule: (node: StringLiteralLikeNode) => boolean;
   verbatim: boolean;
 }
@@ -78,6 +80,7 @@ interface AnalysisOptions {
 }
 
 /** Maps compiler diagnostics to report-relative source positions. */
+// eslint-disable-next-line no-unused-vars -- Parameter name belongs to the callback type.
 function reportDiagnostic(diagnostic: Diagnostic, reportPath: (file: string) => string): ReportDiagnostic {
   const { fileName, startPosition } = diagnostic;
   return {
@@ -104,6 +107,7 @@ function compareCoordinate(left: number | undefined, right: number | undefined):
 /** Collects parsed sources and resolves imports while retaining unmeasured file evidence. */
 function collectInputs(
   root: string, files: readonly string[], diagnostics: readonly Diagnostic[],
+  // eslint-disable-next-line no-unused-vars, @typescript-eslint/no-redundant-type-constituents -- SourceFile is a compiler interface; a source can be unreadable.
   getSource: (file: string) => SourceFile | undefined, getResolution: (file: string) => Resolution,
 ) {
   /** Converts a compiler filename to the portable path used by the report. */
@@ -164,6 +168,7 @@ function summarizeFiles(
       maxNesting = Math.max(maxNesting, fn.max_nesting);
     }
     for (const key of ["source_lines", "exported_declarations", "documented_exports", "todos", "fixmes"] as const) {
+      // eslint-disable-next-line security/detect-object-injection -- Only fixed numeric health fields are accumulated.
       health[key] += metrics.health[key];
     }
     reportFiles.push({ path, status: "parsed", ...metrics, imports: outgoing, dependency_metrics: graphMetrics });

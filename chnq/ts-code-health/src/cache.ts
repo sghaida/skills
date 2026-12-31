@@ -304,6 +304,7 @@ export class SnapshotCache implements MetricsCache {
   /** Publishes a new custom file without replacing an unrelated concurrent write. */
   #writeStaged(staging: string): void {
     const file = join(staging, "cache.json");
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Exclusive write to a fixed name in a private staging directory.
     writeFileSync(file, JSON.stringify({
       kind: cacheKind,
       fingerprint: this.#fingerprint,
@@ -311,7 +312,9 @@ export class SnapshotCache implements MetricsCache {
       clones: this.#clones,
       report: this.#report,
     }), { flag: "wx", mode: 0o600 });
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Publish to the caller's cache path without clobbering a new file.
     if (this.#custom && this.#prior.status === "missing") linkSync(file, this.#path);
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Atomically replace the managed cache at the selected path.
     else renameSync(file, this.#path);
   }
 }

@@ -20,7 +20,9 @@ function writeManagedFile(path: string, data: string): void {
   const staging = mkdtempSync(join(dirname(path), ".report-"));
   try {
     const file = join(staging, basename(path));
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Exclusive write in a private staging directory.
     writeFileSync(file, data, { flag: "wx", mode: 0o600 });
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Atomically publish to a managed report path beside the selected config.
     renameSync(file, path);
   } finally {
     rmSync(staging, { recursive: true, force: true });
@@ -30,7 +32,9 @@ function writeManagedFile(path: string, data: string): void {
 /** Reserves a local report directory without editing repository ignore rules. */
 function reportDirectory(root: string): string {
   const dir = join(root, ".code-health");
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- The report directory is fixed relative to the selected config.
   mkdirSync(dir, { recursive: true, mode: 0o700 });
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- Reject a symlink or non-directory at the managed path.
   if (!lstatSync(dir).isDirectory()) throw new Error(`Report directory is not a directory: ${dir}`);
   const ignore = join(dir, ".gitignore");
   const previous = readManagedFile(ignore);

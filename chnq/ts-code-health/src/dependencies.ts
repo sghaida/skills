@@ -45,6 +45,7 @@ function isStringLike(node: Node): node is StringLiteralLikeNode {
 }
 
 /** Recognizes a nonempty named import or export list containing only type bindings. */
+// eslint-disable-next-line @typescript-eslint/no-redundant-type-constituents -- Node is an interface from the compiler AST API.
 function onlyTypeBindings(bindings: Node | undefined): boolean {
   if (!bindings || !(isNamedImports(bindings) || isNamedExports(bindings))) return false;
   return bindings.elements.length > 0 && bindings.elements.every((item) => item.isTypeOnly);
@@ -93,7 +94,9 @@ function reference(node: Node, verbatim: boolean): Reference | undefined {
 
 /** Describes a resolved import without conflating ambient declarations with files. */
 function dependencyResolution(
+  // eslint-disable-next-line @typescript-eslint/no-redundant-type-constituents -- ResolvedModule is a compiler interface; resolution can be absent.
   target: string | undefined, resolved: ResolvedModule | undefined, specifier: StringLiteralLikeNode,
+  // eslint-disable-next-line no-unused-vars -- Parameter name belongs to the callback type.
   hasAmbientModule: (node: StringLiteralLikeNode) => boolean,
 ): Dependency["resolution"] {
   if (target !== undefined) return "internal";
@@ -105,8 +108,10 @@ function dependencyResolution(
 export function resolveDependencies(
   source: SourceFile,
   verbatim: boolean,
+  // eslint-disable-next-line no-unused-vars, @typescript-eslint/no-redundant-type-constituents -- Typed callback may not resolve a module.
   resolveModule: (node: StringLiteralLikeNode) => ResolvedModule | undefined,
   hasAmbientModule: (node: StringLiteralLikeNode) => boolean,
+  // eslint-disable-next-line no-unused-vars -- Parameter name belongs to the callback type.
   internalPath: (resolvedFile: string) => string | undefined,
 ): Dependency[] {
   const dependencies: Dependency[] = [];
