@@ -155,6 +155,9 @@ func hasSpecDocumentation(declaration *ast.GenDecl, spec ast.Spec) bool {
 	if declaration.Doc != nil {
 		doc = declaration.Doc
 	}
+	if typeSpec, ok := spec.(*ast.TypeSpec); ok && typeSpec.Doc != nil {
+		doc = typeSpec.Doc
+	}
 	if valueSpec, ok := spec.(*ast.ValueSpec); ok && valueSpec.Doc != nil {
 		doc = valueSpec.Doc
 	}
