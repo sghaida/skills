@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"reflect"
 	"testing"
 )
 
@@ -123,5 +124,43 @@ func TestCyclicDepthCacheParity(t *testing.T) {
 			t.Fatal("cached cyclic report changed")
 		}
 		p.assertParity("cyclic package graph")
+	}
+}
+
+// testcyclicdepthpolicyverdict verifies stable gate failures for the reported cyclic graph
+func TestCyclicDepthPolicyVerdict(t *testing.T) {
+	root := t.TempDir()
+	writeFixture(t, root, "go.mod", "module example.com/cycle\n")
+	writeFixture(t, root, "a/a.go", "package a\nimport (_ \"example.com/cycle/b\"; _ \"example.com/cycle/c\")\n")
+	writeFixture(t, root, "b/b.go", "package b\nimport _ \"example.com/cycle/a\"\n")
+	writeFixture(t, root, "c/c.go", "package c\nimport _ \"example.com/cycle/a\"\n")
+	writeFixture(t, root, projectConfigFileName,
+		`{"version":1,"minimum_score":0,"health_thresholds":{"maximum_dependency_depth":2}}`)
+	var baseline *PolicyResult
+	for i := range 24 {
+		args := []string{"--path", root, "--check", "--format", "json"}
+		if i%2 == 0 {
+			args = append(args, "--no-cache")
+		}
+		code, output, diagnostics := runHealthCLI(t, args...)
+		if code != 3 {
+			t.Fatalf("cyclic graph changed gate verdict: %d %s", code, diagnostics)
+		}
+		var report Report
+		if err := json.Unmarshal([]byte(output), &report); err != nil {
+			t.Fatal(err)
+		}
+		if report.Summary.Health.ImportCycles != 3 {
+			t.Fatalf("cycle membership was lost: %+v", report.Summary.Health)
+		}
+		for _, pkg := range report.Packages {
+			if pkg.DependencyDepth != 3 {
+				t.Fatalf("unstable cyclic depth: %+v", report.Packages)
+			}
+		}
+		if baseline != nil && !reflect.DeepEqual(baseline, report.Policy) {
+			t.Fatalf("cached and fresh policy checks differ: %+v vs %+v", baseline, report.Policy)
+		}
+		baseline = report.Policy
 	}
 }

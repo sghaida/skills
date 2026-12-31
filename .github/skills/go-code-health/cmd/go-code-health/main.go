@@ -3,11 +3,11 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-const scoringVersion = "go-v0.3.0"
+const scoringVersion = "go-v0.4.0"
 
 // dimensions contains the analyzer's four maintainability dimension scores
 type Dimensions struct {
@@ -59,11 +59,16 @@ type Finding struct {
 
 // functionreport contains measured metrics for one go function
 type FunctionReport struct {
-	Name                string `json:"name"`
-	Line                int    `json:"line"`
-	Lines               int    `json:"lines"`
-	BranchingComplexity int    `json:"branching_complexity"`
-	MaxNesting          int    `json:"max_nesting"`
+	Name                         string `json:"name"`
+	Line                         int    `json:"line"`
+	Lines                        int    `json:"lines"`
+	BranchingComplexity          int    `json:"branching_complexity"`
+	MaxNesting                   int    `json:"max_nesting"`
+	GotoCount                    int    `json:"goto_count,omitempty"`
+	RecursiveCalls               int    `json:"recursive_calls,omitempty"`
+	RecursionDirective           bool   `json:"recursion_directive,omitempty"`
+	RecursionJustified           bool   `json:"recursion_justified,omitempty"`
+	EffectiveBranchingComplexity int    `json:"effective_branching_complexity,omitempty"`
 }
 
 // filereport contains measured metrics and findings for one go source file
@@ -115,26 +120,31 @@ type Configuration struct {
 	DuplicateWindowTokens   int    `json:"duplicate_window_tokens"`
 	DuplicationEngine       string `json:"duplication_engine"`
 	BroadInterfaceThreshold int    `json:"broad_interface_threshold"`
+	GotoCheck               bool   `json:"goto_check"`
+	MaxFunctionLines        int    `json:"max_function_lines"`
+	RecursionCheck          bool   `json:"recursion_check"`
 }
 
 // report is the complete json-serializable analyzer result
 type Report struct {
-	SchemaVersion   string          `json:"schema_version"`
-	ScoringVersion  string          `json:"scoring_version"`
-	Language        string          `json:"language"`
-	MaxScore        int             `json:"max_score"`
-	Configuration   Configuration   `json:"configuration"`
-	Repository      string          `json:"repository"`
-	CodeHealthScore *float64        `json:"code_health_score"`
-	Classification  string          `json:"classification"`
-	AnalysisStatus  string          `json:"analysis_status"`
-	Dimensions      Dimensions      `json:"dimensions"`
-	Summary         Summary         `json:"summary"`
-	Packages        []PackageReport `json:"packages"`
-	Files           []FileReport    `json:"files"`
-	Hotspots        []FileReport    `json:"hotspots"`
-	GitHotspots     []FileReport    `json:"git_hotspots,omitempty"`
-	Warnings        []string        `json:"warnings"`
+	SchemaVersion   string           `json:"schema_version"`
+	ScoringVersion  string           `json:"scoring_version"`
+	Language        string           `json:"language"`
+	MaxScore        int              `json:"max_score"`
+	Configuration   Configuration    `json:"configuration"`
+	Repository      string           `json:"repository"`
+	CodeHealthScore *float64         `json:"code_health_score"`
+	Classification  string           `json:"classification"`
+	AnalysisStatus  string           `json:"analysis_status"`
+	Dimensions      Dimensions       `json:"dimensions"`
+	Summary         Summary          `json:"summary"`
+	Packages        []PackageReport  `json:"packages"`
+	Files           []FileReport     `json:"files"`
+	Hotspots        []FileReport     `json:"hotspots"`
+	GitHotspots     []FileReport     `json:"git_hotspots,omitempty"`
+	Warnings        []string         `json:"warnings"`
+	Policy          *PolicyResult    `json:"policy,omitempty"`
+	Selection       *ReportSelection `json:"selection,omitempty"`
 }
 
 // classification handles classification
@@ -225,6 +235,7 @@ func main() {
 // runconfig contains command-line options for one analyzer run
 type RunConfig struct {
 	path            string
+	saveReport      bool
 	output          string
 	includeTests    bool
 	includeGitChurn bool
@@ -237,12 +248,20 @@ type RunConfig struct {
 	cacheFileSet    bool
 	explainHotspots bool
 	hotspotsScope   string
+	check           bool
+	policy          *checkPolicy
+	maxFindings     int
+	file            string
+	pkg             string
+	includeTestsSet bool
+	verbose         bool
 }
 
 // parseflags handles parse flags
 func parseFlags() RunConfig {
 	path := flag.String("path", ".", "Go repository or directory to scan (read-only)")
-	output := flag.String("format", "json", "Output format: json or text")
+	saveReport := flag.Bool("save-report", false, "Save an ignored .code-health/go-full-scan.json with local Git provenance when available")
+	output := flag.String("format", "json", "Output format: json, text, or compact")
 	includeTests := flag.Bool("include-tests", false, "Include *_test.go files")
 	includeGitChurn := flag.Bool("include-git-churn", false, "Include changed-line counts from Git history")
 	failUnder := flag.Float64("fail-under", -1, "Exit 3 if the score falls below the supplied 0-10 threshold")
@@ -253,16 +272,26 @@ func parseFlags() RunConfig {
 	cacheFile := flag.String("cache-file", defaultCacheFileName, "Cache file location")
 	explainHotspots := flag.Bool("explain-hotspots", false, "Generate detailed explanations for hotspots")
 	hotspotsScope := flag.String("hotspots-scope", "file", "Hotspots scope: file or package")
+	check := flag.Bool("check", false, "Enforce all project policy thresholds")
+	maxFindings := flag.Int("max-findings", 10, "Maximum detailed findings in compact output (0 hides details)")
+	verbose := flag.Bool("verbose", false, "Show all dimensions, policy comparisons, and bounded findings in compact output")
+	file := flag.String("file", "", "Show one file relative to the complete project --path")
+	pkg := flag.String("package", "", "Show one package directory relative to the complete project --path")
 	flag.Parse()
 	cacheFileSet := false
+	includeTestsSet := false
 	flag.Visit(func(f *flag.Flag) {
 		if f.Name == "cache-file" {
 			cacheFileSet = true
+		}
+		if f.Name == "include-tests" {
+			includeTestsSet = true
 		}
 	})
 
 	return RunConfig{
 		path:            *path,
+		saveReport:      *saveReport,
 		output:          *output,
 		includeTests:    *includeTests,
 		includeGitChurn: *includeGitChurn,
@@ -275,6 +304,12 @@ func parseFlags() RunConfig {
 		cacheFileSet:    cacheFileSet,
 		explainHotspots: *explainHotspots,
 		hotspotsScope:   *hotspotsScope,
+		check:           *check,
+		maxFindings:     *maxFindings,
+		file:            *file,
+		pkg:             *pkg,
+		includeTestsSet: includeTestsSet,
+		verbose:         *verbose,
 	}
 }
 
@@ -350,14 +385,35 @@ func checkFailUnder(report Report, failUnder float64) int {
 }
 
 // emitcompletedreport handles emit completed report
-func emitCompletedReport(report Report, cfg RunConfig) int {
+func emitCompletedReport(report Report, cfg RunConfig, root string) int {
+	if cfg.policy != nil {
+		report.Policy = evaluatePolicy(report, cfg.policy)
+	}
+	if err := saveRequestedReport(cfg.saveReport, root, report); err != nil {
+		fmt.Fprintf(os.Stderr, "could not save full report: %v\n", err)
+		return 2
+	}
+	var err error
+	report, err = selectReport(report, cfg.file, cfg.pkg)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
 	generateExplanations(&report, cfg)
-	if emitErr := emitReport(cfg.output, report); emitErr != nil {
+	if emitErr := emitConfiguredReport(os.Stdout, cfg, report); emitErr != nil {
 		fmt.Fprintln(os.Stderr, emitErr)
 		return 2
 	}
-	if report.AnalysisStatus != "complete" {
+	return completedReportExit(report, cfg)
+}
+
+// completedreportexit determines scan status independently of presentation and persistence
+func completedReportExit(report Report, cfg RunConfig) int {
+	if report.AnalysisStatus != "complete" || (cfg.check && report.CodeHealthScore == nil) {
 		return 2
+	}
+	if report.Policy != nil && report.Policy.Status != "PASS" {
+		return 3
 	}
 	return checkFailUnder(report, cfg.failUnder)
 }
@@ -410,6 +466,11 @@ func run() int {
 		fmt.Fprintln(os.Stderr, err)
 		return 2
 	}
+	cfg, err := preparePresentation(cfg)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
 
 	scan, err := resolveScanContext(cfg.path, cfg.includeTests, cfg.includeGitChurn)
 	if err != nil {
@@ -433,11 +494,17 @@ func run() int {
 	manifestHash := manifestFingerprint(manifest)
 
 	if report, found := cachedReport(cacheMgr, scan.Fingerprint(), manifestHash, cfg.noCache); found {
+		discovery := Summary{}
+		if _, err := sourceFiles(scan.Root, scan.IncludeTests, &discovery); err != nil {
+			fmt.Fprintln(os.Stderr, "manifest error:", err)
+			return 2
+		}
+		report.Summary.ExcludedTestFiles = discovery.ExcludedTestFiles
 		reportCacheDecision(cfg, CacheDecision{
 			Status: cacheStatusHit, Reason: "exact-context-and-manifest-match",
 			FilesTotal: len(manifest), SnapshotsReused: len(manifest),
 		})
-		return emitCompletedReport(report, cfg)
+		return emitCompletedReport(report, cfg, scan.ReportRoot)
 	}
 
 	report, err := performAnalysis(cacheMgr, scan, cfg, manifest, manifestHash)
@@ -446,7 +513,7 @@ func run() int {
 		return 2
 	}
 
-	return emitCompletedReport(report, cfg)
+	return emitCompletedReport(report, cfg, scan.ReportRoot)
 }
 
 // validateflags handles validate flags
@@ -467,15 +534,15 @@ func validateFlags(output string, failUnder float64, workers int, hotspotsScope 
 
 // validateoutput handles validate output
 func validateOutput(output string) error {
-	if output != "json" && output != "text" {
-		return errors.New("invalid --format: expected json or text")
+	if output != "json" && output != "text" && output != "compact" {
+		return errors.New("invalid --format: expected json, text, or compact")
 	}
 	return nil
 }
 
 // validatefailunder handles validate fail under
 func validateFailUnder(failUnder float64) error {
-	if failUnder > 10 || (failUnder < 0 && failUnder != -1) {
+	if math.IsNaN(failUnder) || math.IsInf(failUnder, 0) || failUnder > 10 || (failUnder < 0 && failUnder != -1) {
 		return errors.New("invalid --fail-under: expected 0-10")
 	}
 	return nil
@@ -493,20 +560,6 @@ func validateWorkers(workers int) error {
 func validateHotspotsScope(scope string) error {
 	if scope != "file" && scope != "package" {
 		return errors.New("invalid --hotspots-scope: expected file or package")
-	}
-	return nil
-}
-
-// emitreport handles emit report
-func emitReport(output string, report Report) error {
-	if output == "text" {
-		writeText(os.Stdout, report)
-		return nil
-	}
-	encoder := json.NewEncoder(os.Stdout)
-	encoder.SetIndent("", "  ")
-	if err := encoder.Encode(report); err != nil && !errors.Is(err, io.ErrClosedPipe) {
-		return fmt.Errorf("failed to write JSON: %w", err)
 	}
 	return nil
 }

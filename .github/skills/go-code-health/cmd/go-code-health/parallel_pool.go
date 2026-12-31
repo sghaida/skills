@@ -59,10 +59,14 @@ func (p *WorkerPool) worker(analyzeFunc func(context.Context, string) (*FileRepo
 	defer p.wg.Done()
 	for task, ok := p.nextTask(); ok; task, ok = p.nextTask() {
 		report, err := analyzeFunc(p.ctx, task.FilePath)
-		p.resultChan <- &AnalysisResult{
+		select {
+		case p.resultChan <- &AnalysisResult{
 			FileIndex:  task.FileIndex,
 			FileReport: report,
 			Error:      err,
+		}:
+		case <-p.ctx.Done():
+			return
 		}
 	}
 }

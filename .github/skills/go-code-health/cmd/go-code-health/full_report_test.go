@@ -1,0 +1,82 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+// TestSaveFullReportLifecycle verifies creation, freshness, and partial-scan preservation
+func TestSaveFullReportLifecycle(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, ".code-health", "go-full-scan.json")
+	report := Report{AnalysisStatus: "complete", Repository: "first"}
+	if err := saveRequestedReport(false, root, report); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("report exists with persistence disabled: %v", err)
+	}
+	if err := saveRequestedReport(true, root, report); err != nil {
+		t.Fatal(err)
+	}
+	ignore, err := os.ReadFile(filepath.Join(root, ".code-health", ".gitignore"))
+	if err != nil || string(ignore) != "*\n" {
+		t.Fatalf("missing generated ignore rule: %q, %v", ignore, err)
+	}
+	previous := time.Unix(100, 0)
+	if err := os.Chtimes(path, previous, previous); err != nil {
+		t.Fatal(err)
+	}
+	if err := saveFullReport(root, report); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil || !info.ModTime().Equal(previous) {
+		t.Fatalf("unchanged report was rewritten: %v, %v", info, err)
+	}
+	report.Repository = "second"
+	if err := saveFullReport(root, report); err != nil {
+		t.Fatal(err)
+	}
+	report.AnalysisStatus = "partial"
+	if err := saveFullReport(root, report); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var persisted Report
+	if err := json.Unmarshal(data, &persisted); err != nil {
+		t.Fatal(err)
+	}
+	if persisted.Repository != "second" || persisted.AnalysisStatus != "complete" {
+		t.Fatalf("expected latest complete report, got %q (%s)", persisted.Repository, persisted.AnalysisStatus)
+	}
+}
+
+// TestSaveFullReportRejectsUnmanagedPaths protects unrelated project files
+func TestSaveFullReportRejectsUnmanagedPaths(t *testing.T) {
+	for _, path := range []string{".code-health", ".code-health/.gitignore", ".code-health/go-full-scan.json"} {
+		t.Run(path, func(t *testing.T) {
+			root := t.TempDir()
+			target := filepath.Join(root, path)
+			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if path == ".code-health/go-full-scan.json" {
+				if err := os.Symlink(filepath.Join(root, "unrelated"), target); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := os.WriteFile(target, []byte("unrelated"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := saveFullReport(root, Report{AnalysisStatus: "complete"}); err == nil {
+				t.Fatal("expected an error for an unmanaged path")
+			}
+		})
+	}
+}
