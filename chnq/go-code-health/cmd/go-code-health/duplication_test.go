@@ -84,10 +84,6 @@ printf '%s' '{"statistics":{"total":{"tokens":20,"duplicatedTokens":4,"percentag
 }
 
 func TestJSCPDErrors(t *testing.T) {
-	root := t.TempDir()
-	if err := detectWithJSCPDRS(root, nil, &Summary{}); err == nil {
-		t.Fatal("expected missing jscpd error")
-	}
 	reportDir := t.TempDir()
 	writeFixture(t, reportDir, "jscpd-report.json", "{")
 	if _, err := readJSCPDReport(reportDir); err == nil {
@@ -97,10 +93,33 @@ func TestJSCPDErrors(t *testing.T) {
 	if _, err := readJSCPDReport(reportDir); err != nil {
 		t.Fatal("valid report should parse")
 	}
-	t.Setenv("PATH", "")
-	t.Setenv("HOME", "")
-	if _, err := locateJSCPD(); err == nil {
-		t.Fatal("expected jscpd lookup failure")
+}
+
+// testjscpddetectorerrors checks failure reporting without using a host installation
+func TestJSCPDDetectorErrors(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		script string
+		want   string
+	}{
+		{name: "missing executable", want: "jscpd executable was not found"},
+		{name: "failed executable", script: "#!/bin/sh\nexit 1\n", want: "run jscpd-rs:"},
+		{name: "missing report", script: "#!/bin/sh\nexit 0\n", want: "read jscpd-rs JSON report:"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			t.Setenv("PATH", root)
+			t.Setenv("HOME", root)
+			if tt.script != "" {
+				writeFixture(t, root, "jscpd", tt.script)
+				if err := os.Chmod(filepath.Join(root, "jscpd"), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := detectWithJSCPDRS(root, nil, &Summary{}); err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("expected error containing %q, got %v", tt.want, err)
+			}
+		})
 	}
 }
 

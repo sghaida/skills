@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -79,6 +80,30 @@ func TestSaveFullReportRejectsUnmanagedPaths(t *testing.T) {
 				t.Fatal("expected an error for an unmanaged path")
 			}
 		})
+	}
+}
+
+// testsavefullreportrejectsunavailabledirectory verifies that setup errors reach the caller
+func TestSaveFullReportRejectsUnavailableDirectory(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "missing")
+	if err := saveFullReport(root, Report{AnalysisStatus: "complete"}); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected a missing project directory error, got %v", err)
+	}
+}
+
+// testsavefullreportrejectssymlinkedignore prevents accepting an unmanaged ignore rule
+func TestSaveFullReportRejectsSymlinkedIgnore(t *testing.T) {
+	root := t.TempDir()
+	writeFixture(t, root, "ignore", "*\n")
+	dir := filepath.Join(root, ".code-health")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "ignore"), filepath.Join(dir, ".gitignore")); err != nil {
+		t.Fatal(err)
+	}
+	if err := saveFullReport(root, Report{AnalysisStatus: "complete"}); err == nil || !strings.Contains(err.Error(), "not a regular file") {
+		t.Fatalf("expected the symlinked ignore file to be rejected, got %v", err)
 	}
 }
 

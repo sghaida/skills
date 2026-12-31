@@ -270,9 +270,14 @@ type Broad interface {
 	Close()
 }
 
-type reader struct{}
+type reader[T any] struct{}
 
-func (reader) Read() {}
+func (reader[T]) Read() {}
+
+type opener[T, U any] struct{}
+
+func (*opener[T, U]) Open() {}
+func (*opener[T, U]) Close() {}
 `)
 	report, err := analyze(root, false)
 	if err != nil {
@@ -283,7 +288,8 @@ func (reader) Read() {}
 	}
 	if report.Summary.Health.InterfaceCount != 3 ||
 		report.Summary.Health.UnusedInterfaces != 3 ||
-		report.Summary.Health.BroadInterfaces != 1 {
+		report.Summary.Health.BroadInterfaces != 1 ||
+		report.Summary.Health.ImplicitImplementations != 3 {
 		t.Fatalf("unexpected interface metrics: %+v", report.Summary.Health)
 	}
 	if report.Dimensions.InterfaceCompliance == nil ||
