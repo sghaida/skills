@@ -70,6 +70,20 @@ Git churn uses scan-root-relative history paths, so modules nested in a
 larger checkout retain their eligible file history without sibling paths.
 Corrected graph/churn measurements invalidate previously cached reports.
 
+## Saved full report
+
+`.code-health/go-full-scan.json` is unfiltered and may include a `git`
+object: `commit` is the local `HEAD` ID (or `null` on an unborn branch),
+and `dirty` is a boolean for staged, unstaged, or unignored untracked
+changes anywhere in the worktree. The field is omitted outside Git
+repositories or when Git is unavailable, and is never added to stdout JSON.
+
+The launcher refreshes the saved report on the next complete invocation,
+including on cache hits and policy failures. A changed commit alone does
+not invalidate cached analysis; Git history is still an input for churn.
+Incomplete scans and Git status errors leave the last complete report
+intact. The generated directory is Git-ignored.
+
 ## Compact output
 
 `--format compact` returns project analysis status, overall score, classification,

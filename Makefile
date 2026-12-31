@@ -8,7 +8,7 @@ GOLANGCI_LINT_CONFIG ?= $(ROOT)/.golangci.yml
 NPM ?= npm
 NPM_PREFIX ?= $(HOME)/.local
 ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
-PROJECT_DIR ?= $(ROOT)/chnq
+PROJECT_DIR ?= $(ROOT)/chnq/go-code-health
 BUILD_DIR ?= $(PROJECT_DIR)/.build
 BIN := $(BUILD_DIR)/go-code-health
 TARGET ?= $(PROJECT_DIR)
@@ -26,8 +26,8 @@ help:
 	@printf '%s\n' \
 	  'make deps             Download Go dependencies and install configured tools' \
 	  'make install-deps     Alias for make deps' \
-	  'make build            Build chnq/.build/go-code-health' \
-	  'make run              Build and run scanner (TARGET=chnq FORMAT=json ARGS="")' \
+	  'make build            Build chnq/go-code-health/.build/go-code-health' \
+	  'make run              Build and run scanner (TARGET=chnq/go-code-health FORMAT=json ARGS="")' \
 	  'make cmd              Run scanner using go run (without saving a binary)' \
 	  'make fmt              Format all Go source files' \
 	  'make tidy             Run go mod tidy' \
@@ -49,11 +49,13 @@ help:
 	  'Examples:' \
 	  '  make run TARGET=/path/to/repo FORMAT=text' \
 	  '  make run TARGET=/path/to/repo ARGS="--fail-under 7"' \
+	  '  make run TARGET=/path/to/repo FORMAT=compact ARGS="--save-report"' \
 	  '  make cmd TARGET=/path/to/repo FORMAT=json' \
 	  '  make install-claude CLAUDE_SKILLS_DIR=/path/to/project/.claude/skills' \
 	  '  make install-codex CODEX_SKILLS_DIR=/path/to/project/.agents/skills' \
 	  '  make install-github GITHUB_SKILLS_DIR=/path/to/project/.github/skills' \
 	  '' \
+	  'make run and make cmd save an ignored .code-health/go-full-scan.json with local Git provenance only with ARGS="--save-report".' \
 	  'Override PROJECT_DIR when the Go project is in a different directory.'
 
 deps:

@@ -12,12 +12,63 @@ agent-enabled development environment.
 
 ## `chnq` — Code Health and Quality
 
-`chnq` is a portable Agent Skill with a dependency-free Go static analyzer. It
-returns a deterministic, explainable 0–10 structural maintainability score at
-repository, package, and file levels.
+`chnq` contains separate Go and TypeScript code health packages. The
+`go-code-health` Agent Skill includes a dependency-free Go static analyzer
+that returns a deterministic, explainable 0–10 structural maintainability
+score at repository, package, and file levels.
 
 For installation and chat invocation examples, see the
 [Claude Code, Codex, and Copilot quick start](QUICK_START.md#use-with-claude-code-codex-and-copilot).
+
+### TypeScript and React
+
+The [TypeScript code health skill](chnq/ts-code-health/SKILL.md) requires
+Node.js 22.18 or newer. From the
+repository root:
+
+```sh
+npm --prefix chnq/ts-code-health ci
+npm --prefix chnq/ts-code-health run build
+sh chnq/scripts/analyze.sh /path/to/project/tsconfig.json --format compact
+sh chnq/scripts/analyze.sh /path/to/project/src/App.tsx --format compact
+```
+
+For a `.ts` or `.tsx` file, the shared launcher finds the nearest ancestor
+`tsconfig.json` and focuses the report on that file. Go targets still use
+the Go launcher.
+
+Pass `--format json` for structural metrics, import analysis, React findings,
+and an experimental health score. See the [TypeScript CLI guide](chnq/ts-code-health/README.md)
+for policy checks, exit codes, and the optional local cache. Node.js is not
+needed for the Go analyzer.
+
+The [release installer](install.sh) defaults to Go only. Add `--skill ts` for
+TypeScript only or `--skill both` for both skills. For example, from a release
+that includes both packages:
+
+```sh
+sh install.sh --skill both --target copilot --scope project
+```
+
+TypeScript installs its locked runtime dependencies with npm. Go-only
+installations do not require Node.js or npm.
+
+On the first complete scan, the installed launchers write a full JSON report
+under `.code-health/` in the analyzed project: `go-full-scan.json` at the Go
+scan root and `ts-full-scan.json` beside the TypeScript config. Subsequent
+scans replace stale reports but leave identical ones untouched. Focused or
+compact terminal output does not narrow the saved report. The generated
+directory ignores its own files in Git; installation itself does not scan
+the project or edit its `.gitignore`.
+
+Saved reports include the local checkout's `git.commit` and `git.dirty`.
+`dirty` covers staged, unstaged, and unignored untracked changes anywhere in
+the worktree; keep local caches Git-ignored. An unborn branch has a `null`
+commit, and reports omit `git` outside Git worktrees or when Git is unavailable.
+The next invocation refreshes this metadata even on an analysis cache hit.
+A new commit alone does not force reanalysis; reuse still depends on the
+analysis inputs, including Git history when churn is enabled. The launchers
+never fetch or pull.
 
 ## Current Capabilities vs. Market Leaders
 
@@ -125,14 +176,14 @@ action, followed by a fresh `chnq` scan.
 The recommended low-output agent workflow is:
 
 ```sh
-./chnq/scripts/analyze.sh /path/to/go/repo --check --format compact
+./chnq/go-code-health/scripts/analyze.sh /path/to/go/repo --check --format compact
 ```
 
 It can then use the measured report to explain why a policy passes or fails,
 prioritize hotspots, and verify that a refactoring improved the intended
 dimension without claiming that the score proves correctness.
 
-The short [skill instructions](chnq/SKILL.md) link to detailed references
+The short [skill instructions](chnq/go-code-health/SKILL.md) link to detailed references
 instead of loading all command examples and explanations upfront. Passing
 compact checks show a concise summary and passed/total check count. Failed or
 unavailable comparisons and analysis warnings always remain visible.
@@ -140,7 +191,7 @@ unavailable comparisons and analysis warnings always remain visible.
 policy passes:
 
 ```sh
-./chnq/scripts/analyze.sh /path/to/go/repo --check --format compact --verbose
+./chnq/go-code-health/scripts/analyze.sh /path/to/go/repo --check --format compact --verbose
 ```
 
 Failing, incomplete, unchecked, and scoped views retain findings by default.
@@ -155,9 +206,9 @@ For on-demand file/package health, keep the complete project root as the scan
 target and filter only the display:
 
 ```sh
-./chnq/scripts/analyze.sh /path/to/go/repo --check --format compact \
+./chnq/go-code-health/scripts/analyze.sh /path/to/go/repo --check --format compact \
   --file internal/orders/service.go
-./chnq/scripts/analyze.sh /path/to/go/repo --check --format compact \
+./chnq/go-code-health/scripts/analyze.sh /path/to/go/repo --check --format compact \
   --package internal/orders
 ```
 
@@ -180,26 +231,26 @@ The analyzer requires Go 1.27.3. It has no third-party Go dependencies.
 From the repository root, analyze a Go repository as text:
 
 ```sh
-./chnq/scripts/analyze.sh /path/to/your/go/repo --format text
+./chnq/go-code-health/scripts/analyze.sh /path/to/your/go/repo --format text
 ```
 
 Produce a JSON report:
 
 ```sh
-./chnq/scripts/analyze.sh /path/to/your/go/repo --format json > health.json
+./chnq/go-code-health/scripts/analyze.sh /path/to/your/go/repo --format json > health.json
 ```
 
 Enforce an existing project policy in CI (0 passed, 2 invalid/incomplete,
 3 policy failed):
 
 ```sh
-./chnq/scripts/analyze.sh /path/to/your/go/repo --check --format compact
+./chnq/go-code-health/scripts/analyze.sh /path/to/your/go/repo --check --format compact
 ```
 
 For a standalone overall-score gate without full policy enforcement:
 
 ```sh
-./chnq/scripts/analyze.sh /path/to/your/go/repo --fail-under 7
+./chnq/go-code-health/scripts/analyze.sh /path/to/your/go/repo --fail-under 7
 ```
 
 Scans use a local `.chnq-health-status` cache (ignored by Git), stored in the
@@ -213,17 +264,17 @@ decision (HIT, INCREMENTAL, MISS, INVALIDATED, REBUILT, or BYPASSED), and
 `--cache-info` to inspect stored cache metadata and validity without scanning:
 
 ```sh
-./chnq/scripts/analyze.sh /path/to/your/go/repo --workers 20
-./chnq/scripts/analyze.sh /path/to/your/go/repo --no-cache
-./chnq/scripts/analyze.sh /path/to/your/go/repo --cache-debug
-./chnq/scripts/analyze.sh /path/to/your/go/repo --cache-info
+./chnq/go-code-health/scripts/analyze.sh /path/to/your/go/repo --workers 20
+./chnq/go-code-health/scripts/analyze.sh /path/to/your/go/repo --no-cache
+./chnq/go-code-health/scripts/analyze.sh /path/to/your/go/repo --cache-debug
+./chnq/go-code-health/scripts/analyze.sh /path/to/your/go/repo --cache-info
 ```
 
 Generate deterministic hotspot explanations without an LLM. The default scope
 is files; `package` aggregates low-scoring files by enclosing package:
 
 ```sh
-./chnq/scripts/analyze.sh /path/to/your/go/repo \
+./chnq/go-code-health/scripts/analyze.sh /path/to/your/go/repo \
   --explain-hotspots --hotspots-scope package
 ```
 
@@ -231,11 +282,11 @@ is files; `package` aggregates low-scoring files by enclosing package:
 
 The analyzer includes repeatable benchmarks for cold, cached, and incremental
 scans in
-[`benchmark_test.go`](chnq/cmd/go-code-health/benchmark_test.go). Run them
+[`benchmark_test.go`](chnq/go-code-health/cmd/go-code-health/benchmark_test.go). Run them
 from the repository root with:
 
 ```sh
-cd chnq
+cd chnq/go-code-health
 GOWORK=off go test ./cmd/go-code-health \
   -run '^$' \
   -bench 'Benchmark(Cold|Cached|Incremental)Scan$' \
@@ -395,7 +446,7 @@ Git history must be available when a churn gate is configured.
 For the example above, a corresponding complete scan is:
 
 ```sh
-./chnq/scripts/analyze.sh /path/to/your/go/repo --check --format compact
+./chnq/go-code-health/scripts/analyze.sh /path/to/your/go/repo --check --format compact
 ```
 
 #### Recursion justification and limits
@@ -483,7 +534,7 @@ dimension, and health thresholds pass. Report existing failures and request
 approval before unrelated remediation. Requested work may be complete with
 disclosed pre-existing failures, without claiming policy compliance.
 
-See [the project policy reference](chnq/references/project-config.md) for the
+See [the project policy reference](chnq/go-code-health/references/project-config.md) for the
 complete schema, first-run behavior, and a concrete threshold example.
 
 Run the bundled tests:
@@ -492,7 +543,7 @@ Run the bundled tests:
 make test
 ```
 
-The top-level Makefile targets the `chnq` project by default. To scan the
+The top-level Makefile targets the Go package by default. To scan the
 current project with the compiled analyzer:
 
 ```sh
@@ -502,8 +553,11 @@ make run TARGET=/path/to/your/go/repo FORMAT=text
 To pass analyzer options through Make:
 
 ```sh
-make run TARGET=/path/to/your/go/repo ARGS="--fail-under 7"
+make run TARGET=/path/to/your/go/repo ARGS="--save-report --fail-under 7"
 ```
+
+Unlike the skill launcher, `make run` and `make cmd` call the Go CLI directly
+and only save the full report when `ARGS` includes `--save-report`.
 
 ### What it measures
 
@@ -551,7 +605,7 @@ is unavailable because the project has no `go.mod`, the other weights are
 renormalized. Scores are rounded to one decimal place in the report.
 
 For policy configuration, see the simple engineer-facing examples in
-[the project policy reference](chnq/references/project-config.md).
+[the project policy reference](chnq/go-code-health/references/project-config.md).
 
 #### Mathematical equations and a complete final-score example
 
@@ -1264,12 +1318,18 @@ skills/
 ├── Makefile
 ├── README.md
 └── chnq/
-    ├── SKILL.md
-    ├── go.mod
-    ├── cmd/go-code-health/
-    ├── scripts/
-    ├── references/
-    └── examples/
+    ├── go-code-health/
+    │   ├── SKILL.md
+    │   ├── go.mod
+    │   ├── cmd/go-code-health/
+    │   ├── scripts/
+    │   ├── references/
+    │   └── examples/
+    ├── ts-code-health/
+    │   ├── package.json
+    │   ├── src/
+    │   └── test/
+    └── scripts/analyze.sh     # compatibility launcher
 ```
 
 `chnq` is an initial model and is not yet calibrated against independent human

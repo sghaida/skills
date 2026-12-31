@@ -11,6 +11,10 @@ every passing threshold or finding. Use `--verbose` for all comparisons,
 dimensions, and bounded findings, or JSON/text for full reports. Failed and
 unavailable checks and analysis warnings always remain visible.
 
+For the full, unfiltered evidence from a complete launcher scan, use the
+[saved report](response-schema.md#saved-full-report). Its Git metadata
+describes the checkout when it was saved, not the current remote branch.
+
 When reporting a code change, distinguish implementation/test results from
 policy compliance. Disclose pre-existing failures separately from introduced
 regressions using baseline evidence; never infer that distinction from exit

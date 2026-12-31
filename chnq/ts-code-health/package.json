@@ -1,0 +1,24 @@
+{
+  "name": "ts-code-health",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "bin": {
+    "ts-code-health": "dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "lint": "tsc --noEmit --noUnusedLocals --noUnusedParameters",
+    "coverage": "npm run build && node --test --experimental-test-coverage --test-coverage-include='dist/*.js'",
+    "test": "npm run build && node --test"
+  },
+  "dependencies": {
+    "typescript": "7.1.2"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8"
+  }
+}

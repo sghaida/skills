@@ -4,32 +4,32 @@ From the repository root, use the bundled wrapper:
 
 ```sh
 # Recommended agent/CI gate: native policy evaluation and bounded details
-./chnq/scripts/analyze.sh /path/to/project --check --format compact
+./chnq/go-code-health/scripts/analyze.sh /path/to/project --check --format compact
 
 # All dimensions, comparisons, and findings even when policy passes
-./chnq/scripts/analyze.sh /path/to/project --check --format compact --verbose
+./chnq/go-code-health/scripts/analyze.sh /path/to/project --check --format compact --verbose
 
 # Full project context, focused display; exact package excludes descendants
-./chnq/scripts/analyze.sh /path/to/project --check --format compact --file internal/orders/service.go
-./chnq/scripts/analyze.sh /path/to/project --check --format compact --package internal/orders
+./chnq/go-code-health/scripts/analyze.sh /path/to/project --check --format compact --file internal/orders/service.go
+./chnq/go-code-health/scripts/analyze.sh /path/to/project --check --format compact --package internal/orders
 
 # More findings (default 10); zero never hides failures or warnings
-./chnq/scripts/analyze.sh /path/to/project --check --format compact --verbose --max-findings 20
+./chnq/go-code-health/scripts/analyze.sh /path/to/project --check --format compact --verbose --max-findings 20
 
 # Full JSON, legacy terminal output, or standalone overall gate
-./chnq/scripts/analyze.sh /path/to/project --format json
-./chnq/scripts/analyze.sh /path/to/project --format text
-./chnq/scripts/analyze.sh /path/to/project --fail-under 7
+./chnq/go-code-health/scripts/analyze.sh /path/to/project --format json
+./chnq/go-code-health/scripts/analyze.sh /path/to/project --format text
+./chnq/go-code-health/scripts/analyze.sh /path/to/project --fail-under 7
 
 # Additional measurements and deterministic explanations
-./chnq/scripts/analyze.sh /path/to/project --include-tests --include-git-churn
-./chnq/scripts/analyze.sh /path/to/project --explain-hotspots --hotspots-scope package
+./chnq/go-code-health/scripts/analyze.sh /path/to/project --include-tests --include-git-churn
+./chnq/go-code-health/scripts/analyze.sh /path/to/project --explain-hotspots --hotspots-scope package
 
 # Bounded parsing and cache diagnostics
-./chnq/scripts/analyze.sh /path/to/project --workers 20
-./chnq/scripts/analyze.sh /path/to/project --cache-debug
-./chnq/scripts/analyze.sh /path/to/project --cache-info
-./chnq/scripts/analyze.sh /path/to/project --no-cache
+./chnq/go-code-health/scripts/analyze.sh /path/to/project --workers 20
+./chnq/go-code-health/scripts/analyze.sh /path/to/project --cache-debug
+./chnq/go-code-health/scripts/analyze.sh /path/to/project --cache-info
+./chnq/go-code-health/scripts/analyze.sh /path/to/project --no-cache
 ```
 
 In an installed skill, resolve `scripts/analyze.sh` from the skill directory.
@@ -81,12 +81,26 @@ filtering output does not promise constant-time execution.
 diagnostics to stderr. `--cache-info` inspects metadata without scanning and
 cannot be combined with checks or selectors.
 
+## Saved full reports
+
+The wrapper saves a complete JSON report at `.code-health/go-full-scan.json`,
+even for focused or compact output. Use `--save-report=false` to opt out.
+A direct CLI call, including `make run` or `make cmd`, needs `--save-report`
+to save it. To show a compact check and save the full report:
+
+```sh
+make run TARGET=/path/to/project FORMAT=compact ARGS="--check --save-report"
+```
+
+See the [saved report contract](response-schema.md#saved-full-report) for
+the Git metadata and update behavior.
+
 ## Development
 
 From the repository root use `make build`, `make test`, `make vet`, and
 `make run TARGET=/path/to/project FORMAT=compact ARGS="--check"`.
-The Go module is in `chnq/`. Install using the root installation commands
-documented in [README.md](../../README.md).
+The Go module is in `chnq/go-code-health/`. Install using the root installation
+commands documented in the repository README.
 
 Use the wrapper or binary for exact exit codes: Make wraps failed recipes in
 its own nonzero status. External `jscpd-rs` selection requires `jscpd`; report

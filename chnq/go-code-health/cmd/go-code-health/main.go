@@ -235,6 +235,7 @@ func main() {
 // runconfig contains command-line options for one analyzer run
 type RunConfig struct {
 	path            string
+	saveReport      bool
 	output          string
 	includeTests    bool
 	includeGitChurn bool
@@ -259,6 +260,7 @@ type RunConfig struct {
 // parseflags handles parse flags
 func parseFlags() RunConfig {
 	path := flag.String("path", ".", "Go repository or directory to scan (read-only)")
+	saveReport := flag.Bool("save-report", false, "Save an ignored .code-health/go-full-scan.json with local Git provenance when available")
 	output := flag.String("format", "json", "Output format: json, text, or compact")
 	includeTests := flag.Bool("include-tests", false, "Include *_test.go files")
 	includeGitChurn := flag.Bool("include-git-churn", false, "Include changed-line counts from Git history")
@@ -289,6 +291,7 @@ func parseFlags() RunConfig {
 
 	return RunConfig{
 		path:            *path,
+		saveReport:      *saveReport,
 		output:          *output,
 		includeTests:    *includeTests,
 		includeGitChurn: *includeGitChurn,
@@ -382,9 +385,13 @@ func checkFailUnder(report Report, failUnder float64) int {
 }
 
 // emitcompletedreport handles emit completed report
-func emitCompletedReport(report Report, cfg RunConfig) int {
+func emitCompletedReport(report Report, cfg RunConfig, root string) int {
 	if cfg.policy != nil {
 		report.Policy = evaluatePolicy(report, cfg.policy)
+	}
+	if err := saveRequestedReport(cfg.saveReport, root, report); err != nil {
+		fmt.Fprintf(os.Stderr, "could not save full report: %v\n", err)
+		return 2
 	}
 	var err error
 	report, err = selectReport(report, cfg.file, cfg.pkg)
@@ -397,6 +404,11 @@ func emitCompletedReport(report Report, cfg RunConfig) int {
 		fmt.Fprintln(os.Stderr, emitErr)
 		return 2
 	}
+	return completedReportExit(report, cfg)
+}
+
+// completedreportexit determines scan status independently of presentation and persistence
+func completedReportExit(report Report, cfg RunConfig) int {
 	if report.AnalysisStatus != "complete" || (cfg.check && report.CodeHealthScore == nil) {
 		return 2
 	}
@@ -492,7 +504,7 @@ func run() int {
 			Status: cacheStatusHit, Reason: "exact-context-and-manifest-match",
 			FilesTotal: len(manifest), SnapshotsReused: len(manifest),
 		})
-		return emitCompletedReport(report, cfg)
+		return emitCompletedReport(report, cfg, scan.ReportRoot)
 	}
 
 	report, err := performAnalysis(cacheMgr, scan, cfg, manifest, manifestHash)
@@ -501,7 +513,7 @@ func run() int {
 		return 2
 	}
 
-	return emitCompletedReport(report, cfg)
+	return emitCompletedReport(report, cfg, scan.ReportRoot)
 }
 
 // validateflags handles validate flags

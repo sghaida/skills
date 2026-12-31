@@ -66,3 +66,20 @@ tests and validation separately.
   caching, workers, and source/release execution; [scoring-model.md](references/scoring-model.md)
   for formulas and recursion/goto limitations; and
   [response-schema.md](references/response-schema.md) for output contracts.
+## Local full reports
+
+The installed launcher creates `.code-health/go-full-scan.json` under the
+analyzed project root on the first complete scan. Each later scan validates
+the current evidence, updates the file atomically if its contents changed,
+and leaves an identical report untouched. Compact and focused output do not
+narrow the saved JSON. Complete scans that fail a policy are saved; incomplete
+scans leave the last complete report in place and report that it was not
+updated. Cache-info does not write reports. The reports directory manages its
+own Git ignore rule; run with `--save-report=false` to opt out.
+
+The saved report records local `git.commit` (null before the first commit)
+and `git.dirty` (staged, unstaged, or unignored untracked changes across the
+worktree). It omits `git` if Git or a worktree is unavailable. Each complete
+invocation refreshes provenance, even on a cache hit. A new commit alone
+does not invalidate the cache; Git history remains an input when churn is
+enabled. The launcher never fetches or pulls.
