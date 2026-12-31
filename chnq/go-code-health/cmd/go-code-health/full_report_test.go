@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -78,5 +79,28 @@ func TestSaveFullReportRejectsUnmanagedPaths(t *testing.T) {
 				t.Fatal("expected an error for an unmanaged path")
 			}
 		})
+	}
+}
+
+// testprojectmetadatareadboundaries keeps metadata reads within the project
+func TestProjectMetadataReadBoundaries(t *testing.T) {
+	root, outside := t.TempDir(), t.TempDir()
+	writeFixture(t, root, "local.json", `{}`)
+	writeFixture(t, outside, "outside.json", `{}`)
+	policy := filepath.Join(root, projectConfigFileName)
+	if err := os.Symlink("local.json", policy); err != nil {
+		t.Fatal(err)
+	}
+	if config, err := loadProjectConfig(root); err != nil || config.MaxFunctionLines != defaultMaxFunctionLines {
+		t.Fatalf("local policy symlink: %+v, %v", config, err)
+	}
+	if err := os.Remove(policy); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(outside, "outside.json"), policy); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := readProjectConfig(root); err == nil || !strings.Contains(err.Error(), projectConfigFileName) {
+		t.Fatalf("expected a policy read error for an external symlink, got %v", err)
 	}
 }

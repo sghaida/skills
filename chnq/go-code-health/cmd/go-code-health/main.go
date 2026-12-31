@@ -486,6 +486,11 @@ func run() int {
 		return handleCacheInfo(cacheMgr, scan)
 	}
 
+	return runScan(cacheMgr, scan, cfg)
+}
+
+// runscan reuses a complete report or analyzes the discovered sources
+func runScan(cacheMgr *CacheManager, scan ScanContext, cfg RunConfig) int {
 	manifest, err := buildSourceManifest(scan)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "manifest error:", err)

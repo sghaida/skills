@@ -41,10 +41,14 @@ func TestJSCPDExecutionAndSourceMapping(t *testing.T) {
 	script := filepath.Join(root, "jscpd")
 	writeFixture(t, root, "jscpd", `#!/bin/sh
 out=""
+	config=""
 while [ "$#" -gt 0 ]; do
   if [ "$1" = "--output" ]; then shift; out="$1"; fi
+	  if [ "$1" = "--config" ]; then shift; config="$1"; fi
   shift
 done
+	[ "$config" = "$out/config.json" ] && [ -f "$config" ] || exit 1
+	[ "$(pwd -P)" = "$(cd "$out" && pwd -P)" ] || exit 1
 printf '%s' '{"statistics":{"total":{"tokens":20,"duplicatedTokens":4,"percentageTokens":20},"formats":{"go":{"sources":{"pkg/a.go":{"tokens":10,"duplicatedTokens":2,"percentageTokens":20}}}}}}' > "$out/jscpd-report.json"
 `)
 	if err := os.Chmod(script, 0755); err != nil {
@@ -61,6 +65,9 @@ printf '%s' '{"statistics":{"total":{"tokens":20,"duplicatedTokens":4,"percentag
 	}
 	if err := runJSCPD("/bin/false", root, root); err == nil {
 		t.Fatal("expected jscpd execution failure")
+	}
+	if err := runJSCPD("./jscpd", root, root); err == nil || !strings.Contains(err.Error(), "must be absolute") {
+		t.Fatalf("expected a relative executable to be rejected, got %v", err)
 	}
 	failScript := filepath.Join(root, "jscpd-fail")
 	writeFixture(t, root, "jscpd-fail", "#!/bin/sh\necho failure >&2\nexit 1\n")
@@ -94,5 +101,17 @@ func TestJSCPDErrors(t *testing.T) {
 	t.Setenv("HOME", "")
 	if _, err := locateJSCPD(); err == nil {
 		t.Fatal("expected jscpd lookup failure")
+	}
+}
+
+// testjscpdreportrejectssymlinks verifies that only the generated file is read
+func TestJSCPDReportRejectsSymlinks(t *testing.T) {
+	dir := t.TempDir()
+	writeFixture(t, dir, "actual.json", `{"statistics":{"total":{"tokens":1}}}`)
+	if err := os.Symlink("actual.json", filepath.Join(dir, "jscpd-report.json")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readJSCPDReport(dir); err == nil || !strings.Contains(err.Error(), "not a regular file") {
+		t.Fatalf("expected a symlink report to be rejected, got %v", err)
 	}
 }

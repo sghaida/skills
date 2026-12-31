@@ -483,37 +483,22 @@ func buildScores(files []*sourceFile, hasModule bool, policy scoringPolicy) ([]F
 	sort.Strings(names)
 	packageReports := make([]PackageReport, 0, len(names))
 	for _, name := range names {
-		group := packages[name]
-		groupDimensions, score := weightedDimensions(group)
-		lines := 0
-		var health HealthMetrics
-		for _, f := range group {
-			lines += f.Lines
-			health.ExportedSymbols += f.Health.ExportedSymbols
-			health.DocumentedExportedSymbols += f.Health.DocumentedExportedSymbols
-			health.IgnoredReturnValues += f.Health.IgnoredReturnValues
-			health.Panics += f.Health.Panics
-			health.TODOs += f.Health.TODOs
-			health.FIXMEs += f.Health.FIXMEs
-			health.Goroutines += f.Health.Goroutines
-			health.ChannelOperations += f.Health.ChannelOperations
-			health.ImportCycles += f.Health.ImportCycles
-			health.InterfaceCount += f.Health.InterfaceCount
-			health.UnusedInterfaces += f.Health.UnusedInterfaces
-			health.BroadInterfaces += f.Health.BroadInterfaces
-			health.ImplicitImplementations += f.Health.ImplicitImplementations
-			health.IncomingDependencies = f.Health.IncomingDependencies
-			health.DependencyDepth = f.Health.DependencyDepth
-		}
-		health.DocumentationPercent = percent(health.DocumentedExportedSymbols, health.ExportedSymbols)
-		packageReports = append(packageReports, PackageReport{
-			Path: name, Score: score, Files: len(group), Lines: lines,
-			InternalDependencies: depCounts[name], IncomingDependencies: health.IncomingDependencies,
-			DependencyDepth: health.DependencyDepth, Dimensions: groupDimensions,
-		})
+		packageReports = append(packageReports, scorePackage(name, packages[name], depCounts[name]))
 	}
 	dims, score := weightedDimensions(results)
 	return results, packageReports, dims, ptr(score)
+}
+
+// scorepackage combines file measurements with shared package dependency metrics
+func scorePackage(name string, files []FileReport, fanOut int) PackageReport {
+	dims, score := weightedDimensions(files)
+	result := PackageReport{Path: name, Score: score, Files: len(files), Dimensions: dims, InternalDependencies: fanOut}
+	for _, file := range files {
+		result.Lines += file.Lines
+		result.IncomingDependencies = file.Health.IncomingDependencies
+		result.DependencyDepth = file.Health.DependencyDepth
+	}
+	return result
 }
 
 // itoa formats an integer for human-readable finding messages

@@ -48,6 +48,8 @@ even on a cache hit, without fetching or pulling. A changed commit alone
 does not invalidate cached analysis; enabled churn can still affect reuse.
 Incomplete scans and Git status errors preserve the last complete report.
 Complete scans that fail a policy can still save the report.
+The report, its generated ignore file, and the policy file must be regular
+files, not symlinks.
 
 ## Focus and hotspots
 

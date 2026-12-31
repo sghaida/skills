@@ -48,6 +48,25 @@ function aggregate(scores: readonly number[]): number {
   return 0.6 * total / scores.length + 0.4 * worst;
 }
 
+/** Aggregates the function-level complexity and structure scores. */
+function scoreFunctions(
+  files: Iterable<{ functions: readonly FunctionMetrics[] }>,
+  lineLimit: number,
+) {
+  const complexityScores: number[] = [];
+  const structureScores: number[] = [];
+  for (const { functions } of files) {
+    for (const fn of functions) {
+      complexityScores.push(subtractPenalty(0.6 * Math.max(0, fn.branching_complexity - structureLimits.branches)));
+      structureScores.push(subtractPenalty(
+        0.1 * Math.max(0, fn.source_lines - lineLimit) +
+        1.25 * Math.max(0, fn.max_nesting - structureLimits.nesting),
+      ));
+    }
+  }
+  return { complexity: aggregate(complexityScores), structure: aggregate(structureScores) };
+}
+
 /** Scores a scan or view from raw measurements without inventing missing dependency data. */
 export function scoreProject(
   complete: boolean,
@@ -65,19 +84,7 @@ export function scoreProject(
       dimensions: { complexity: null, structure: null, duplication: null, coupling: null },
     };
   }
-  const complexityScores: number[] = [];
-  const structureScores: number[] = [];
-  for (const { functions } of files) {
-    for (const fn of functions) {
-      complexityScores.push(subtractPenalty(0.6 * Math.max(0, fn.branching_complexity - structureLimits.branches)));
-      structureScores.push(subtractPenalty(
-        0.1 * Math.max(0, fn.source_lines - lineLimit) +
-        1.25 * Math.max(0, fn.max_nesting - structureLimits.nesting),
-      ));
-    }
-  }
-  const complexity = aggregate(complexityScores);
-  const structure = aggregate(structureScores);
+  const { complexity, structure } = scoreFunctions(files, lineLimit);
   const cloneScore = duplication.total_tokens === 0 ? 10 :
     subtractPenalty(10 * duplication.duplicated_tokens / duplication.total_tokens);
   const coupling = dependencies.unresolved_runtime_imports > 0 ? null : subtractPenalty(

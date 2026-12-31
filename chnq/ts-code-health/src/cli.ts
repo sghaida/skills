@@ -56,8 +56,9 @@ type ArgumentValues = ReturnType<typeof readArguments>["values"];
 function readSelection({ file, directory, package: pkg }: ArgumentValues): ViewOptions["selection"] {
   const selectors = [file, directory, pkg].filter((value) => value !== undefined);
   if (selectors.length > 1 || selectors.includes("")) throw new Error("Provide at most one nonempty file or directory selector");
-  return selectors[0] === undefined ? undefined : {
-    kind: file === undefined ? "directory" : "file", path: selectors[0],
+  const path = selectors.at(0);
+  return path === undefined ? undefined : {
+    kind: file === undefined ? "directory" : "file", path,
   };
 }
 
@@ -107,7 +108,7 @@ function readView(values: ArgumentValues, root: string): ViewOptions {
 
 /** Prevents inspection from being combined with options that request an actual scan. */
 function validateCacheInfo(values: ArgumentValues, view: ViewOptions): void {
-  if (values.check || view.selection || values.cache === false || view.failUnder !== undefined || values["include-git-churn"]) {
+  if (values.check || view.selection !== undefined || values.cache === false || view.failUnder !== undefined || values["include-git-churn"]) {
     throw new Error("--cache-info cannot be combined with checks, selections, Git churn, or --no-cache");
   }
 }
@@ -162,14 +163,17 @@ function loadProjects(compiler: API, entry: string, workspace: boolean): Map<str
     if (project.errors.length > 0) throw new Error(formatDiagnostics(project.errors, compiler).trimEnd());
     projects.set(path, project);
     if (workspace) {
-      for (const reference of project.projectReferences ?? []) {
-        const path = resolve(reference.path);
-        pending.push(path.endsWith(".json") || lstatSync(path, { throwIfNoEntry: false })?.isFile()
-          ? path : join(path, "tsconfig.json"));
-      }
+      for (const { path } of project.projectReferences ?? []) pending.push(referenceConfig(path));
     }
   }
   return projects;
+}
+
+/** Resolves both directory and explicit config-file references. */
+function referenceConfig(reference: string): string {
+  const path = resolve(reference);
+  return path.endsWith(".json") || lstatSync(path, { throwIfNoEntry: false })?.isFile()
+    ? path : join(path, "tsconfig.json");
 }
 
 /** Loads the policy and rejects CLI overrides that would change the configured scan. */
@@ -299,12 +303,21 @@ function emitReport(
       },
     );
     cache?.finish();
-    const verdict = policy && evaluatePolicy(report, policy);
-    if (opts.saveReport) saveProjectReport(report, verdict, opts.view);
-    return opts.needsReport ? renderReport(report, verdict, opts.view) : 0;
+    return presentReport(report, policy, opts);
   } catch (error) {
     throw new Error(`Could not analyze ${config}: ${error instanceof Error ? error.message : String(error)}`);
   }
+}
+
+/** Applies project-wide gates before saving or displaying any focused view. */
+function presentReport(
+  report: ReturnType<typeof buildProjectReport>,
+  policy: ReturnType<typeof readPolicy> | undefined,
+  opts: ReturnType<typeof parseOptions>,
+): number {
+  const verdict = policy && evaluatePolicy(report, policy);
+  if (opts.saveReport) saveProjectReport(report, verdict, opts.view);
+  return opts.needsReport ? renderReport(report, verdict, opts.view) : 0;
 }
 
 /** Prints the syntax-only summary and reports unreadable files and diagnostics. */

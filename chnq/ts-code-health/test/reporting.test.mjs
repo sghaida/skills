@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -25,6 +25,25 @@ function project(t, files, config = "tsconfig.json") {
     },
   };
 }
+
+test("policy and saved reports reject symlinks", { skip: process.platform === "win32" }, (t) => {
+  const { cwd, scan } = project(t, {
+    "tsconfig.json": '{"files":["a.ts"]}',
+    "a.ts": "export const a = 1;\n",
+    "other.json": '{"minimum_score":0}',
+    ".code-health/.gitignore": "*\n",
+  });
+  const other = join(cwd, "other.json");
+  symlinkSync(other, join(cwd, ".ts-code-health.json"));
+  const policy = scan("--check");
+  assert.equal(policy.status, 2, policy.stderr);
+  assert.match(policy.stderr, /Not a regular file:.*\.ts-code-health\.json/);
+  symlinkSync(other, join(cwd, ".code-health/ts-full-scan.json"));
+  const report = scan("--save-report");
+  assert.equal(report.status, 2, report.stderr);
+  assert.match(report.stderr, /Not a regular file:.*ts-full-scan\.json/);
+  assert.equal(readFileSync(other, "utf8"), '{"minimum_score":0}');
+});
 
 test("the skill launcher keeps an ignored, current unfiltered report", (t) => {
   const { cwd } = project(t, {

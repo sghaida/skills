@@ -2,6 +2,7 @@
 
 Projects can store their code-health policy in a checked-in
 `.go-code-health.json` file at the root of the repository being analyzed.
+The policy must resolve to a regular file within that root.
 
 ## Schema
 
@@ -42,7 +43,8 @@ Projects can store their code-health policy in a checked-in
 - `duplication_engine` selects how duplicate code is measured:
   - `internal` uses the dependency-free Go token detector and is the default.
   - `jscpd-rs` invokes the installed `jscpd` executable for broader clone
-    detection. Install it with `make install-jscpd-rs`.
+    detection. Install it with `make install-jscpd-rs`. The detector runs from
+    a temporary directory with an isolated config and skips symlinked sources.
 - `minimum_score` is required and must be between `0.0` and `10.0`. It is the
   minimum acceptable aggregate health score for the complete project.
 - `minimum_dimensions` is optional. Each configured dimension must be between

@@ -54,12 +54,11 @@ The default Go project directory is `chnq/go-code-health`. Override it with
 
 ## TypeScript code changes
 
-- Use Node.js 22.18 or newer. From the repository root, install locked
-  dependencies with `npm --prefix chnq/ts-code-health ci`.
-- Run `npm --prefix chnq/ts-code-health test` to compile and run the test suite.
-- Run `npm --prefix chnq/ts-code-health run lint` for type and unused-symbol
-  checks, and `npm --prefix chnq/ts-code-health run coverage` for the CLI
-  coverage report.
+- Use Node.js 22.18 or newer.
+- Install locked dependencies with `npm --prefix chnq/ts-code-health ci`.
+- Compile and test with `npm --prefix chnq/ts-code-health test`.
+- Check types and unused symbols with `npm --prefix chnq/ts-code-health run lint`.
+- Report CLI coverage with `npm --prefix chnq/ts-code-health run coverage`.
 - Keep analysis deterministic and do not execute target project code. Document
   declared functions, interfaces, classes, and types with concise JSDoc.
 - Run the repository's TypeScript policy before and after source changes:

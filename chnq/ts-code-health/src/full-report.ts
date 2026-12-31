@@ -1,15 +1,18 @@
-import { lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { isMissingFile, readRegularFile } from "./regular-file.ts";
 import { readReportGit } from "./report-git.ts";
 
 const reportIgnore = "*\n";
 
 /** Reads an existing report or ignore file without following symlinks. */
 function readManagedFile(path: string): string | undefined {
-  const info = lstatSync(path, { throwIfNoEntry: false });
-  if (!info) return undefined;
-  if (!info.isFile()) throw new Error(`Report path is not a regular file: ${path}`);
-  return readFileSync(path, "utf8");
+  try {
+    return readRegularFile(path);
+  } catch (error) {
+    if (isMissingFile(error)) return undefined;
+    throw error;
+  }
 }
 
 /** Publishes a complete file atomically and cleans up staging on failure. */

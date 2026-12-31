@@ -104,8 +104,8 @@ function resolveSelection(project: ProjectReport, options: ViewOptions): File[] 
 /** Connects a hotspot's dimensions to its longest and highest-branching functions. */
 function explain(scope: ScopeScore, files: readonly File[]) {
   const functions = files.flatMap((file) => (file.functions ?? []).map((fn) => ({ file: file.path, ...fn })));
-  const longest = [...functions].sort((a, b) => b.source_lines - a.source_lines)[0];
-  const mostComplex = [...functions].sort((a, b) => b.branching_complexity - a.branching_complexity)[0];
+  const longest = [...functions].sort((a, b) => b.source_lines - a.source_lines).at(0);
+  const mostComplex = [...functions].sort((a, b) => b.branching_complexity - a.branching_complexity).at(0);
   return {
     path: scope.path,
     dimensions: scope.dimensions,
@@ -169,7 +169,7 @@ function rankGitHotspots(files: readonly File[]) {
 /** Describes the requested focus separately from project-wide metrics. */
 function describeSelection(scores: ReturnType<typeof scoreSelection>, requested: ViewOptions["selection"]) {
   if (!requested) return undefined;
-  const focus = requested.kind === "file" ? scores.files[0] : scores.directories[0];
+  const focus = (requested.kind === "file" ? scores.files : scores.directories).at(0);
   if (!focus) return undefined;
   return {
     kind: requested.kind,
@@ -195,7 +195,7 @@ function projectView(project: ProjectReport, selected: readonly File[], policy: 
   const scores = scoreSelection(project, selected);
   const ranking = options.hotspotsScope === "file" ? scores.files : scores.directories;
   const hotspots = topHotspots(ranking, options.selection !== undefined);
-  const gitHotspots = options.selection || project.health.git_churn === null ? undefined : rankGitHotspots(scores.files);
+  const gitHotspots = options.selection !== undefined || project.health.git_churn === null ? undefined : rankGitHotspots(scores.files);
   const explanations = options.explain ? hotspots.map((scope) => explain(scope, selected.filter((file) =>
     options.hotspotsScope === "file" ? file.path === scope.path : directory(file.path) === scope.path
   ))) : undefined;

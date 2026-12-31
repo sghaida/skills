@@ -1,9 +1,10 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { SourceFile } from "typescript/ast";
 import type { DuplicationEngine } from "./policy.ts";
+import { readRegularFile } from "./regular-file.ts";
 
 /** Identifies one side of a clone by its original report-relative source location. */
 interface CloneLocation {
@@ -58,12 +59,12 @@ function stageSources(sources: ReadonlyMap<string, SourceFile>, staging: string)
   const output = join(staging, "report");
   const config = join(staging, "config.json");
   mkdirSync(input);
-  writeFileSync(config, "{}");
+  writeFileSync(config, "{}", { flag: "wx" });
   const originals = new Map<string, string>();
   for (const [file, source] of sources) {
     const name = `${originals.size}${file.endsWith(".tsx") ? ".tsx" : ".ts"}`;
     originals.set(name, file);
-    writeFileSync(join(input, name), source.text);
+    writeFileSync(join(input, name), source.text, { flag: "wx" });
   }
   return { input, output, config, originals };
 }
@@ -78,12 +79,12 @@ function runDetector(executable: string, engine: Exclude<DuplicationEngine, "int
   if (result.error) {
     throw new Error(`Could not run ${engine} (make its executable available on PATH): ${result.error.message}`);
   }
-  if (result.status !== 0) throw new Error(`jscpd failed: ${result.stderr.trim() || result.signal || result.status}`);
+  if (result.status !== 0) throw new Error(`jscpd failed: ${result.stderr.trim() || (result.signal ?? result.status)}`);
 }
 
 /** Reads and validates clone evidence before mapping it back to source paths. */
 function readClones(output: string, originals: ReadonlyMap<string, string>): { first: CloneLocation; second: CloneLocation }[] {
-  const report: unknown = JSON.parse(readFileSync(join(output, "jscpd-report.json"), "utf8"));
+  const report: unknown = JSON.parse(readRegularFile(join(output, "jscpd-report.json")));
   if (!isRecord(report) || !Array.isArray(report.duplicates)) throw new Error("Invalid jscpd JSON report");
   return report.duplicates.map((clone: unknown) => {
     if (!isRecord(clone)) throw new Error("Invalid jscpd clone");

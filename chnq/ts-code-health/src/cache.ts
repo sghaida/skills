@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
-import { linkSync, lstatSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { linkSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { version as compilerVersion } from "typescript";
 import type { CompilerOptions } from "typescript/sync";
 import type { FileSnapshot, FunctionMetrics, MetricsCache } from "./metrics.ts";
+import { isMissingFile, readRegularFile } from "./regular-file.ts";
 import type { ProjectReport } from "./report.ts";
 
 const cacheVersion = 3;
@@ -119,13 +120,9 @@ function fingerprint(config: string, options: CompilerOptions): string {
 function readCache(path: string, fingerprint: string, useDefault: boolean): CacheState {
   let contents: string;
   try {
-    if (!lstatSync(path).isFile()) {
-      console.error(`Ignoring non-regular TypeScript scan cache: ${path}`);
-      return { status: "invalid", writable: false, files: new Map() };
-    }
-    contents = readFileSync(path, "utf8");
+    contents = readRegularFile(path);
   } catch (error) {
-    if (isObject(error) && error.code === "ENOENT") return { status: "missing", writable: true, files: new Map() };
+    if (isMissingFile(error)) return { status: "missing", writable: true, files: new Map() };
     cacheWarning("Could not read TypeScript scan cache", error);
     return { status: "invalid", writable: false, files: new Map() };
   }

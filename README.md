@@ -191,7 +191,8 @@ unavailable comparisons and analysis warnings always remain visible.
 policy passes:
 
 ```sh
-./chnq/go-code-health/scripts/analyze.sh /path/to/go/repo --check --format compact --verbose
+./chnq/go-code-health/scripts/analyze.sh /path/to/go/repo \
+  --check --format compact --verbose
 ```
 
 Failing, incomplete, unchecked, and scoped views retain findings by default.
@@ -206,10 +207,10 @@ For on-demand file/package health, keep the complete project root as the scan
 target and filter only the display:
 
 ```sh
-./chnq/go-code-health/scripts/analyze.sh /path/to/go/repo --check --format compact \
-  --file internal/orders/service.go
-./chnq/go-code-health/scripts/analyze.sh /path/to/go/repo --check --format compact \
-  --package internal/orders
+./chnq/go-code-health/scripts/analyze.sh /path/to/go/repo \
+  --check --format compact --file internal/orders/service.go
+./chnq/go-code-health/scripts/analyze.sh /path/to/go/repo \
+  --check --format compact --package internal/orders
 ```
 
 The package selector is an exact directory, not recursive and not a Go import
@@ -244,7 +245,8 @@ Enforce an existing project policy in CI (0 passed, 2 invalid/incomplete,
 3 policy failed):
 
 ```sh
-./chnq/go-code-health/scripts/analyze.sh /path/to/your/go/repo --check --format compact
+./chnq/go-code-health/scripts/analyze.sh /path/to/go/repo \
+  --check --format compact
 ```
 
 For a standalone overall-score gate without full policy enforcement:
@@ -282,8 +284,8 @@ is files; `package` aggregates low-scoring files by enclosing package:
 
 The analyzer includes repeatable benchmarks for cold, cached, and incremental
 scans in
-[`benchmark_test.go`](chnq/go-code-health/cmd/go-code-health/benchmark_test.go). Run them
-from the repository root with:
+[`benchmark_test.go`](chnq/go-code-health/cmd/go-code-health/benchmark_test.go).
+Run them from the repository root with:
 
 ```sh
 cd chnq/go-code-health
@@ -534,8 +536,8 @@ dimension, and health thresholds pass. Report existing failures and request
 approval before unrelated remediation. Requested work may be complete with
 disclosed pre-existing failures, without claiming policy compliance.
 
-See [the project policy reference](chnq/go-code-health/references/project-config.md) for the
-complete schema, first-run behavior, and a concrete threshold example.
+See the [policy reference](chnq/go-code-health/references/project-config.md)
+for the complete schema, first-run behavior, and a concrete threshold example.
 
 Run the bundled tests:
 

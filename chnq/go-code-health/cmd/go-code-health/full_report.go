@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 )
@@ -74,14 +75,40 @@ func prepareReportDirectory(dir string) error {
 
 // readreportfile prevents report persistence from following symlinks or special files
 func readReportFile(path string) ([]byte, error) {
-	info, err := os.Lstat(path)
+	return readRootedFile(filepath.Dir(path), filepath.Base(path), false)
+}
+
+// readrootedfile restricts reads to regular files beneath an opened directory
+func readRootedFile(dir, name string, allowSymlink bool) ([]byte, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = root.Close() }()
+	stat := root.Lstat
+	if allowSymlink {
+		stat = root.Stat
+	}
+	info, err := stat(name)
 	if err != nil {
 		return nil, err
 	}
 	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("report path is not a regular file: %s", path)
+		return nil, fmt.Errorf("path is not a regular file: %s", filepath.Join(dir, name))
 	}
-	return os.ReadFile(path)
+	file, err := root.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = file.Close() }()
+	current, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !os.SameFile(info, current) {
+		return nil, fmt.Errorf("file changed while opening: %s", filepath.Join(dir, name))
+	}
+	return io.ReadAll(file)
 }
 
 // updatereportfile preserves an identical report and replaces stale contents atomically

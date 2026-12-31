@@ -53,23 +53,30 @@ func recursionReceiver(fn *ast.FuncDecl) *ast.Ident {
 func receiverReassigned(body *ast.BlockStmt, bindings *recursionBindings) bool {
 	reassigned := false
 	ast.Inspect(body, func(node ast.Node) bool {
-		switch n := node.(type) {
-		case *ast.AssignStmt:
-			for _, lhs := range n.Lhs {
-				reassigned = reassigned || bindings.assignsReceiver(lhs)
-			}
-		case *ast.RangeStmt:
-			if n.Tok == token.ASSIGN {
-				reassigned = reassigned || bindings.assignsReceiver(n.Key) || bindings.assignsReceiver(n.Value)
-			}
-		case *ast.IncDecStmt:
-			reassigned = reassigned || bindings.assignsReceiver(n.X)
-		}
-		return true
+		reassigned = reassigned || assignsRecursionReceiver(node, bindings)
+		return !reassigned
 	})
 	return reassigned
 }
 
+// assignsrecursionreceiver checks writes to the original receiver binding
+func assignsRecursionReceiver(node ast.Node, bindings *recursionBindings) bool {
+	switch n := node.(type) {
+	case *ast.AssignStmt:
+		for _, lhs := range n.Lhs {
+			if bindings.assignsReceiver(lhs) {
+				return true
+			}
+		}
+	case *ast.RangeStmt:
+		return n.Tok == token.ASSIGN && (bindings.assignsReceiver(n.Key) || bindings.assignsReceiver(n.Value))
+	case *ast.IncDecStmt:
+		return bindings.assignsReceiver(n.X)
+	}
+	return false
+}
+
+// isselfcall reports whether the callee resolves to the current declaration
 func isSelfCall(expr ast.Expr, fn *ast.FuncDecl, receiver *ast.Ident, bindings *recursionBindings) bool {
 	switch callee := ast.Unparen(expr).(type) {
 	case *ast.IndexExpr:
@@ -79,12 +86,16 @@ func isSelfCall(expr ast.Expr, fn *ast.FuncDecl, receiver *ast.Ident, bindings *
 	case *ast.Ident:
 		return fn.Recv == nil && callee.Name == fn.Name.Name && !bindings.shadowed(callee.Pos())
 	case *ast.SelectorExpr:
-		base := recursionReceiverBase(callee.X)
-		return base != nil && receiver != nil && base.Name == receiver.Name &&
-			!bindings.shadowed(base.Pos()) && callee.Sel.Name == fn.Name.Name
+		return callee.Sel.Name == fn.Name.Name && sameRecursionReceiver(callee.X, receiver, bindings)
 	default:
 		return false
 	}
+}
+
+// samerecursionreceiver compares the selector base with the unshadowed receiver
+func sameRecursionReceiver(expr ast.Expr, receiver *ast.Ident, bindings *recursionBindings) bool {
+	base := recursionReceiverBase(expr)
+	return base != nil && receiver != nil && base.Name == receiver.Name && !bindings.shadowed(base.Pos())
 }
 
 func recursionReceiverBase(expr ast.Expr) *ast.Ident {
@@ -105,29 +116,35 @@ func recursionReceiverBase(expr ast.Expr) *ast.Ident {
 	}
 }
 
+// recursiondirective recognizes an inline or following justification
 func recursionDirective(doc *ast.CommentGroup) (present, justified bool) {
 	if doc == nil {
 		return false, false
 	}
-	const directive = "chnq:recursion"
 	for _, comment := range doc.List {
 		text := strings.TrimPrefix(comment.Text, "//")
 		text = strings.TrimSuffix(strings.TrimPrefix(text, "/*"), "*/")
 		for _, line := range strings.Split(text, "\n") {
 			line = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "*"))
-			switch {
-			case line == directive:
-				present = true
-			case strings.HasPrefix(line, directive+" ") || strings.HasPrefix(line, directive+"\t"):
-				present = true
-				justified = justified || strings.TrimSpace(line[len(directive):]) != ""
-			case present:
-				if line == "" || strings.HasPrefix(line, "chnq:") {
-					return present, justified
+			if reason, found := recursionDirectiveLine(line); found {
+				if reason {
+					return true, true
 				}
-				justified = true
+				present = true
+			} else if present {
+				return true, line != "" && !strings.HasPrefix(line, "chnq:")
 			}
 		}
 	}
-	return present, justified
+	return present, false
+}
+
+// recursiondirectiveline recognizes only the exact directive name
+func recursionDirectiveLine(line string) (justified, present bool) {
+	const directive = "chnq:recursion"
+	suffix, found := strings.CutPrefix(line, directive)
+	if !found || (suffix != "" && suffix[0] != ' ' && suffix[0] != '\t') {
+		return false, false
+	}
+	return strings.TrimSpace(suffix) != "", true
 }

@@ -1,5 +1,6 @@
-import { lstatSync, readFileSync } from "node:fs";
+import { lstatSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { readRegularFile } from "./regular-file.ts";
 import type { ProjectReport } from "./report.ts";
 import { dimensions } from "./scoring.ts";
 
@@ -176,7 +177,7 @@ function healthThresholds(value: Record<string, unknown>): Threshold[] {
 
 /** Reads and validates a policy without inventing thresholds or ignoring unknown fields. */
 export function readPolicy(path: string): ProjectPolicy {
-  const value: unknown = JSON.parse(readFileSync(path, "utf8"));
+  const value: unknown = JSON.parse(readRegularFile(path));
   if (!isObject(value)) throw new Error("Policy must be a JSON object");
   validateOptions(value);
   const lineLimit = readLineLimit(value);

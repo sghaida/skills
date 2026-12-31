@@ -78,7 +78,7 @@ func loadProjectConfig(root string) (projectConfig, error) {
 // project has no policy file.
 func readProjectConfig(root string) ([]byte, bool, error) {
 	configPath := filepath.Join(root, projectConfigFileName)
-	data, err := os.ReadFile(configPath)
+	data, err := readRootedFile(root, projectConfigFileName, true)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, false, nil
 	}
@@ -139,6 +139,9 @@ func detectWithJSCPDRS(root string, files []*sourceFile, summary *Summary) error
 		return fmt.Errorf("create jscpd report directory: %w", err)
 	}
 	defer func() { _ = os.RemoveAll(reportDir) }()
+	if err := os.WriteFile(filepath.Join(reportDir, "config.json"), []byte("{}"), 0o600); err != nil {
+		return fmt.Errorf("create jscpd configuration: %w", err)
+	}
 	if err := runJSCPD(jscpdPath, root, reportDir); err != nil {
 		return err
 	}
@@ -152,9 +155,18 @@ func detectWithJSCPDRS(root string, files []*sourceFile, summary *Summary) error
 
 // runjscpd handles run jscpd
 func runJSCPD(path, root, reportDir string) error {
+	if !filepath.IsAbs(path) {
+		return fmt.Errorf("jscpd executable path must be absolute: %s", path)
+	}
+	input, err := filepath.Abs(root)
+	if err != nil {
+		return fmt.Errorf("resolve jscpd input: %w", err)
+	}
 	var stderr bytes.Buffer
 	const ignoredPaths = ".github/**,.git/**,**/.build/**,**/vendor/**,**/node_modules/**"
-	cmd := exec.CommandContext(context.Background(), path, "--format", "go", "--ignore", ignoredPaths, "--reporters", "json", "--output", reportDir, root)
+	cmd := exec.CommandContext(context.Background(), path, "--config", filepath.Join(reportDir, "config.json"),
+		"--format", "go", "--ignore", ignoredPaths, "--noSymlinks", "--reporters", "json", "--output", reportDir, input)
+	cmd.Dir = reportDir
 	cmd.Stderr = &stderr
 	cmd.Stdout = io.Discard
 	if err := cmd.Run(); err != nil {
@@ -169,7 +181,7 @@ func runJSCPD(path, root, reportDir string) error {
 
 // readjscpdreport handles read jscpdreport
 func readJSCPDReport(reportDir string) (jscpdReport, error) {
-	data, err := os.ReadFile(filepath.Join(reportDir, "jscpd-report.json"))
+	data, err := readRootedFile(reportDir, "jscpd-report.json", false)
 	if err != nil {
 		return jscpdReport{}, fmt.Errorf("read jscpd-rs JSON report: %w", err)
 	}
@@ -229,9 +241,8 @@ func locateJSCPD() (string, error) {
 // findexecutablecandidate handles find executable candidate
 func findExecutableCandidate(candidates []string) string {
 	for _, candidate := range candidates {
-		info, err := os.Stat(candidate)
-		if err == nil && !info.IsDir() {
-			return candidate
+		if path, err := exec.LookPath(candidate); err == nil && filepath.IsAbs(path) {
+			return path
 		}
 	}
 	return ""

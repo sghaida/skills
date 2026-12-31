@@ -133,22 +133,26 @@ func analyzeArchitecture(files []*sourceFile, broadThreshold int) {
 	}
 
 	for _, file := range files {
-		total, unused, broad, matched := 0, 0, 0, 0
-		for _, info := range file.interfaces {
-			total++
-			if !info.used {
-				unused++
-			}
-			if len(info.methods) > broadThreshold {
-				broad++
-			}
-			if interfaceHasImplementation(info, methodsByPackage[info.packagePath]) {
-				matched++
-			}
-		}
-		file.interfaceScore = interfaceComplianceScore(total, unused, broad)
-		file.duckTypingScore = duckTypingScore(total, matched)
+		scoreInterfaces(file, broadThreshold, methodsByPackage)
 	}
+}
+
+// scoreinterfaces measures interface use, breadth, and implementation matching
+func scoreInterfaces(file *sourceFile, broadThreshold int, methodsByPackage map[string]map[string]map[string]bool) {
+	unused, broad, matched := 0, 0, 0
+	for _, info := range file.interfaces {
+		if !info.used {
+			unused++
+		}
+		if len(info.methods) > broadThreshold {
+			broad++
+		}
+		if interfaceHasImplementation(info, methodsByPackage[info.packagePath]) {
+			matched++
+		}
+	}
+	file.interfaceScore = interfaceComplianceScore(len(file.interfaces), unused, broad)
+	file.duckTypingScore = duckTypingScore(len(file.interfaces), matched)
 }
 
 func collectArchitectureHealth(files []*sourceFile, summary *Summary, broadThreshold int) {

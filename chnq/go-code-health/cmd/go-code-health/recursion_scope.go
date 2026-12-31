@@ -72,6 +72,7 @@ type recursionBindingVisitor struct {
 	typeSwitch *ast.TypeSwitchStmt
 }
 
+// Visit tracks lexical scopes and forwards declaration handling
 func (v recursionBindingVisitor) Visit(node ast.Node) ast.Visitor {
 	switch n := node.(type) {
 	case nil:
@@ -83,15 +84,20 @@ func (v recursionBindingVisitor) Visit(node ast.Node) ast.Visitor {
 		v.scope, v.typeSwitch = n, n
 	case *ast.RangeStmt:
 		v.scope = n
-		if n.Tok == token.DEFINE {
-			for _, expr := range []ast.Expr{n.Key, n.Value} {
-				if name, ok := expr.(*ast.Ident); ok {
-					v.bindings.add(name, n.Body.Pos(), n.Body.End())
-				}
-			}
-		}
+		v.rangeDeclaration(n)
+	default:
+		v.visitDeclaration(node)
+	}
+	return v
+}
+
+// visitdeclaration records bindings in the current lexical scope
+func (v recursionBindingVisitor) visitDeclaration(node ast.Node) {
+	switch n := node.(type) {
 	case *ast.AssignStmt:
-		v.shortDeclaration(n)
+		if n.Tok == token.DEFINE {
+			v.shortDeclaration(n)
+		}
 	case *ast.ValueSpec:
 		for _, name := range n.Names {
 			v.bindings.add(name, n.End(), v.scope.End())
@@ -103,11 +109,23 @@ func (v recursionBindingVisitor) Visit(node ast.Node) ast.Visitor {
 		v.bindings.shadowFields(n.Type.Params, n.Body.Pos(), n.Body.End())
 		v.bindings.shadowFields(n.Type.Results, n.Body.Pos(), n.Body.End())
 	}
-	return v
 }
 
+// rangedeclaration restricts declared range variables to the loop body
+func (v recursionBindingVisitor) rangeDeclaration(stmt *ast.RangeStmt) {
+	if stmt.Tok != token.DEFINE {
+		return
+	}
+	for _, expr := range []ast.Expr{stmt.Key, stmt.Value} {
+		if name, ok := expr.(*ast.Ident); ok {
+			v.bindings.add(name, stmt.Body.Pos(), stmt.Body.End())
+		}
+	}
+}
+
+// shortdeclaration distinguishes new bindings from receiver assignments
 func (v recursionBindingVisitor) shortDeclaration(assignment *ast.AssignStmt) {
-	if assignment.Tok != token.DEFINE || (v.bindings.receiver && v.scope == v.bindings.body) {
+	if v.bindings.receiver && v.scope == v.bindings.body {
 		return
 	}
 	for _, lhs := range assignment.Lhs {
@@ -117,15 +135,18 @@ func (v recursionBindingVisitor) shortDeclaration(assignment *ast.AssignStmt) {
 		}
 		v.bindings.definitions[name.Pos()] = true
 		if v.typeSwitch != nil && v.typeSwitch.Assign == assignment {
-			// A type-switch guard variable exists in clause bodies, not case types.
-			for _, statement := range v.typeSwitch.Body.List {
-				clause, ok := statement.(*ast.CaseClause)
-				if ok {
-					v.bindings.add(name, clause.Colon+1, clause.End())
-				}
-			}
+			v.bindTypeSwitchGuard(name)
 			continue
 		}
 		v.bindings.add(name, assignment.End(), v.scope.End())
+	}
+}
+
+// bindtypeswitchguard binds the variable only in clause bodies, not case types
+func (v recursionBindingVisitor) bindTypeSwitchGuard(name *ast.Ident) {
+	for _, statement := range v.typeSwitch.Body.List {
+		if clause, ok := statement.(*ast.CaseClause); ok {
+			v.bindings.add(name, clause.Colon+1, clause.End())
+		}
 	}
 }

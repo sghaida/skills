@@ -367,7 +367,7 @@ func moduleSearchRoot(root string) string {
 
 // modulename handles module name
 func moduleName(root string) string {
-	data, err := os.ReadFile(filepath.Join(root, "go.mod"))
+	data, err := readRootedFile(root, "go.mod", true)
 	if err != nil {
 		return ""
 	}

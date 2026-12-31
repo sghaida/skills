@@ -37,9 +37,23 @@ func selectReport(report Report, file, pkg string) (Report, error) {
 		return Report{}, err
 	}
 	selection := &ReportSelection{Kind: kind, Path: path}
+	files := selectedFiles(report.Files, selection)
+	packages := selectedPackages(report.Packages, selection)
+	if len(files) == 0 || (kind == "package" && len(packages) == 0) {
+		return Report{}, selectionError(kind, path, report.Warnings)
+	}
+	report.Selection = selection
+	report.Files, report.Packages = files, packages
+	report.Hotspots = files
+	report.GitHotspots = nil
+	return report, nil
+}
+
+// selectedfiles retains files in the exact requested file or package
+func selectedFiles(entries []FileReport, selection *ReportSelection) []FileReport {
 	files := make([]FileReport, 0)
-	packages := make([]PackageReport, 0)
-	for _, entry := range report.Files {
+	kind, path := selection.Kind, selection.Path
+	for _, entry := range entries {
 		if (kind == "file" && entry.Path == path) ||
 			(kind == "package" && filepath.ToSlash(filepath.Dir(entry.Path)) == path) {
 			files = append(files, entry)
@@ -51,11 +65,20 @@ func selectReport(report Report, file, pkg string) (Report, error) {
 			}
 		}
 	}
-	for _, entry := range report.Packages {
-		if (kind == "package" && entry.Path == path) ||
-			(kind == "file" && entry.Path == filepath.ToSlash(filepath.Dir(path))) {
+	return files
+}
+
+// selectedpackages retains only the selected or enclosing package
+func selectedPackages(entries []PackageReport, selection *ReportSelection) []PackageReport {
+	packages := make([]PackageReport, 0)
+	path := selection.Path
+	if selection.Kind == "file" {
+		path = filepath.ToSlash(filepath.Dir(path))
+	}
+	for _, entry := range entries {
+		if entry.Path == path {
 			packages = append(packages, entry)
-			if kind == "package" {
+			if selection.Kind == "package" {
 				selection.CodeHealthScore = entry.Score
 				selection.Classification = classification(entry.Score)
 				selection.Dimensions = entry.Dimensions
@@ -63,14 +86,7 @@ func selectReport(report Report, file, pkg string) (Report, error) {
 			}
 		}
 	}
-	if len(files) == 0 || (kind == "package" && len(packages) == 0) {
-		return Report{}, selectionError(kind, path, report.Warnings)
-	}
-	report.Selection = selection
-	report.Files, report.Packages = files, packages
-	report.Hotspots = files
-	report.GitHotspots = nil
-	return report, nil
+	return packages
 }
 
 // selectionerror preserves analysis diagnostics when a focused report cannot be produced
@@ -150,12 +166,21 @@ func writeCompact(w io.Writer, report Report, cfg RunConfig) {
 		_, _ = fmt.Fprintf(w, "CLI score gate: %s (%s >= %g)\n", check.Status, scoreLabel(check.Measured), check.Threshold)
 	}
 	writeTextWarnings(w, report)
-	if !cfg.verbose && report.Selection == nil && report.AnalysisStatus == "complete" &&
-		report.CodeHealthScore != nil && report.Policy != nil && report.Policy.Status == "PASS" && cliPassed {
-		return
+	if !compactSummaryOnly(report, cfg.verbose, cliPassed) {
+		writeCompactFindings(w, report, cfg.maxFindings)
 	}
+}
+
+// compactsummaryonly recognizes an unfiltered, successful policy scan
+func compactSummaryOnly(report Report, verbose, cliPassed bool) bool {
+	return !verbose && report.Selection == nil && report.AnalysisStatus == "complete" &&
+		report.CodeHealthScore != nil && report.Policy != nil && report.Policy.Status == "PASS" && cliPassed
+}
+
+// writecompactfindings writes the bounded findings with source locations
+func writeCompactFindings(w io.Writer, report Report, limit int) {
 	findings := compactFindings(report)
-	shown := min(len(findings), cfg.maxFindings)
+	shown := min(len(findings), limit)
 	_, _ = fmt.Fprintf(w, "Findings: %d shown / %d available\n", shown, len(findings))
 	for _, finding := range findings[:shown] {
 		location := finding.path
@@ -298,40 +323,29 @@ func severityRank(severity string) int {
 	}
 }
 
-// findingmetrics maps rule evidence to policy keys without asserting exact score attribution
-func findingMetrics(rule string) []string {
-	switch rule {
-	case "high-complexity", "goto-usage", "undocumented-recursion":
-		return []string{"minimum_dimensions.complexity", "minimum_score"}
-	case "deep-nesting":
-		return []string{"minimum_dimensions.complexity", "minimum_dimensions.structure", "minimum_score"}
-	case "long-function", "large-file":
-		return []string{"minimum_dimensions.structure", "minimum_score"}
-	case "duplicate-blocks":
-		return []string{"minimum_dimensions.duplication", "minimum_score"}
-	case "high-coupling":
-		return []string{"minimum_dimensions.coupling", "minimum_score"}
-	case "import-cycle":
-		return []string{"minimum_dimensions.cyclic_dependencies", "maximum_import_cycles"}
-	case "interface-compliance", "duck-typing":
-		return []string{"minimum_dimensions." + strings.ReplaceAll(rule, "-", "_")}
-	case "undocumented-exported-symbols":
-		return []string{"minimum_documentation_percent"}
-	case "ignored-return-value":
-		return []string{"maximum_ignored_return_values"}
-	case "panic-usage":
-		return []string{"maximum_panics"}
-	case "high-git-churn":
-		return []string{"maximum_git_churn"}
-	default:
-		return nil
-	}
+// findingpolicykeys links measured evidence to policy keys without exact attribution
+var findingPolicyKeys = map[string][]string{
+	"high-complexity":               {"minimum_dimensions.complexity", "minimum_score"},
+	"goto-usage":                    {"minimum_dimensions.complexity", "minimum_score"},
+	"undocumented-recursion":        {"minimum_dimensions.complexity", "minimum_score"},
+	"deep-nesting":                  {"minimum_dimensions.complexity", "minimum_dimensions.structure", "minimum_score"},
+	"long-function":                 {"minimum_dimensions.structure", "minimum_score"},
+	"large-file":                    {"minimum_dimensions.structure", "minimum_score"},
+	"duplicate-blocks":              {"minimum_dimensions.duplication", "minimum_score"},
+	"high-coupling":                 {"minimum_dimensions.coupling", "minimum_score"},
+	"import-cycle":                  {"minimum_dimensions.cyclic_dependencies", "maximum_import_cycles"},
+	"interface-compliance":          {"minimum_dimensions.interface_compliance"},
+	"duck-typing":                   {"minimum_dimensions.duck_typing"},
+	"undocumented-exported-symbols": {"minimum_documentation_percent"},
+	"ignored-return-value":          {"maximum_ignored_return_values"},
+	"panic-usage":                   {"maximum_panics"},
+	"high-git-churn":                {"maximum_git_churn"},
 }
 
 // findingrelevance puts failed dimensions ahead of other failed gates and unrelated findings
 func findingRelevance(rule string, failed map[string]PolicyCheck) int {
 	rank := 2
-	for _, metric := range findingMetrics(rule) {
+	for _, metric := range findingPolicyKeys[rule] {
 		if _, exists := failed[metric]; exists {
 			if strings.HasPrefix(metric, "minimum_dimensions.") {
 				return 0
@@ -345,7 +359,7 @@ func findingRelevance(rule string, failed map[string]PolicyCheck) int {
 // filehasmetricevidence detects a measured rule that already explains a metric
 func fileHasMetricEvidence(file FileReport, metric string) bool {
 	for _, finding := range file.Findings {
-		for _, name := range findingMetrics(finding.Rule) {
+		for _, name := range findingPolicyKeys[finding.Rule] {
 			if name == metric {
 				return true
 			}
@@ -356,6 +370,21 @@ func fileHasMetricEvidence(file FileReport, metric string) bool {
 
 // investigationhint supplies at most one uncovered failed-score hint per file
 func investigationHint(file FileReport, failed map[string]PolicyCheck) *compactFinding {
+	if hint := dimensionInvestigationHint(file, failed); hint != nil {
+		return hint
+	}
+	if check, failed := failed["minimum_score"]; failed && file.Score < check.Threshold &&
+		!fileHasMetricEvidence(file, "minimum_score") {
+		return &compactFinding{path: file.Path, score: file.Score, relevance: 1, synthetic: true, finding: Finding{
+			Rule: "score-investigation", Severity: "info",
+			Message: fmt.Sprintf("File score %.1f is below project target %g; investigate contribution", file.Score, check.Threshold),
+		}}
+	}
+	return nil
+}
+
+// dimensioninvestigationhint selects the largest unexplained dimension deficit
+func dimensionInvestigationHint(file FileReport, failed map[string]PolicyCheck) *compactFinding {
 	values := namedDimensions(file.Dimensions)
 	var hint *compactFinding
 	deficit := 0.0
@@ -371,15 +400,6 @@ func investigationHint(file FileReport, failed map[string]PolicyCheck) *compactF
 			hint = &compactFinding{path: file.Path, score: file.Score, synthetic: true, finding: Finding{
 				Rule: "dimension-investigation", Severity: "info",
 				Message: fmt.Sprintf("%s %.1f is below project target %g; investigate contribution", dimension, *value, check.Threshold),
-			}}
-		}
-	}
-	if hint == nil {
-		if check, failed := failed["minimum_score"]; failed && file.Score < check.Threshold &&
-			!fileHasMetricEvidence(file, "minimum_score") {
-			hint = &compactFinding{path: file.Path, score: file.Score, relevance: 1, synthetic: true, finding: Finding{
-				Rule: "score-investigation", Severity: "info",
-				Message: fmt.Sprintf("File score %.1f is below project target %g; investigate contribution", file.Score, check.Threshold),
 			}}
 		}
 	}
