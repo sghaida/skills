@@ -112,7 +112,7 @@ vet:
 	@cd "$(PROJECT_DIR)" && GOWORK=off $(GO) vet ./...
 
 install-golangci-lint:
-	@GOWORK=off GOTOOLCHAIN=go1.27.3+auto "$(GO)" install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
+	@GOWORK=off GOTOOLCHAIN=go1.27.5+auto "$(GO)" install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
 	@test -x "$(GOLANGCI_LINT)" || { printf 'golangci-lint was not installed at %s\n' "$(GOLANGCI_LINT)" >&2; exit 2; }
 
 lint: install-golangci-lint

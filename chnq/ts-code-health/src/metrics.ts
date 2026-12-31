@@ -75,6 +75,17 @@ function isShortCircuit(node: Node): boolean {
     kind === SyntaxKind.QuestionQuestionToken;
 }
 
+/** Identifies JSX nodes without counting the individual syntax kinds at each visit site. */
+function isJsxNode(node: Node): boolean {
+  return node.kind === SyntaxKind.JsxElement || node.kind === SyntaxKind.JsxSelfClosingElement ||
+    node.kind === SyntaxKind.JsxFragment;
+}
+
+/** Identifies branch nodes that do not increase nesting depth. */
+function isNonNestingBranch(node: Node): boolean {
+  return node.kind === SyntaxKind.CaseClause || isShortCircuit(node);
+}
+
 /** Measures branching, nesting, and JSX in a function's own body. */
 function measureBody(body: Node) {
   let branching = 0;
@@ -83,46 +94,59 @@ function measureBody(body: Node) {
   /** Walks control flow without attributing nested function bodies to their parent. */
   function visit(node: Node, depth: number): void {
     if (isFunctionLikeDeclaration(node)) return;
-    if (node.kind === SyntaxKind.JsxElement || node.kind === SyntaxKind.JsxSelfClosingElement ||
-        node.kind === SyntaxKind.JsxFragment) rendersJsx = true;
-    if (node.kind === SyntaxKind.CaseClause || isShortCircuit(node)) branching++;
+    if (isJsxNode(node)) rendersJsx = true;
+    if (isNonNestingBranch(node)) branching++;
     if (nestingBranches.has(node.kind)) {
       if (node.kind !== SyntaxKind.SwitchStatement) branching++;
       depth++;
       maxNesting = Math.max(maxNesting, depth);
     }
-    node.forEachChild((child) => visit(child, depth));
+    node.forEachChild((child) => {
+      visit(child, depth);
+    });
   }
   visit(body, 0);
   return { branching, maxNesting, rendersJsx };
+}
+
+/** Skips nested function bodies while keeping clone windows separated. */
+function skipNestedFunction(node: Node, segment: number[], segments: number[][]): number[] | undefined {
+  if (!isFunctionLikeDeclaration(node)) return undefined;
+  if (segment.length > 0) segments.push(segment);
+  return [];
+}
+
+/** Adds one compiler token to its file-local dictionary and current segment. */
+function appendToken(node: Node, source: SourceFile, dictionary: Map<string, number>, segment: number[]): boolean {
+  if (!isToken(node)) return false;
+  const text = node.getText(source);
+  if (!text) return true;
+  const key = `${node.kind}:${text}`;
+  let id = dictionary.get(key);
+  if (id === undefined) {
+    id = dictionary.size;
+    dictionary.set(key, id);
+  }
+  segment.push(id);
+  return true;
 }
 
 /** Builds exact token sequences bounded by nested functions and ignoring trivia. */
 function tokenSegments(body: Node, source: SourceFile, dictionary: Map<string, number>): number[][] {
   const segments: number[][] = [];
   let segment: number[] = [];
-  /** Interns compiler tokens and splits the sequence when a nested function is skipped. */
+  /** Walks non-trivia syntax and delegates token and nested-function handling. */
   function visit(node: Node): void {
     if (isJSDocNodeKind(node.kind) || isTriviaKind(node.kind)) return;
-    if (isFunctionLikeDeclaration(node)) {
-      // Do not match windows across a nested function that was skipped.
-      if (segment.length > 0) segments.push(segment);
-      segment = [];
+    const nextSegment = skipNestedFunction(node, segment, segments);
+    if (nextSegment !== undefined) {
+      segment = nextSegment;
       return;
     }
-    if (isToken(node)) {
-      const text = node.getText(source);
-      if (!text) return;
-      const key = `${node.kind}:${text}`;
-      let id = dictionary.get(key);
-      if (id === undefined) {
-        id = dictionary.size;
-        dictionary.set(key, id);
-      }
-      segment.push(id);
-      return;
+    if (appendToken(node, source, dictionary, segment)) return;
+    for (const child of node.getChildren(source)) {
+      visit(child);
     }
-    for (const child of node.getChildren(source)) visit(child);
   }
   visit(body);
   if (segment.length > 0) segments.push(segment);

@@ -19,7 +19,7 @@ function gitNumstat(root: string): string {
 function parseNumstat(record: string) {
   if (!record.trim()) return undefined;
   const fields = /^\n*(\d+|-)\t(\d+|-)\t([\s\S]+)$/.exec(record);
-  if (!fields || fields[3] === undefined) throw new Error("Unexpected Git numstat output");
+  if (fields?.[3] === undefined) throw new Error("Unexpected Git numstat output");
   const [, added, removed, path] = fields;
   if (added === "-" || removed === "-") return undefined;
   return { path, added: Number(added), removed: Number(removed) };

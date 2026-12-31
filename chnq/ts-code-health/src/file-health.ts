@@ -26,13 +26,22 @@ function countTrivia(node: Node, source: SourceFile, counted: Set<number>, healt
   if (start >= end) return;
   const { text } = source;
   const ranges = [...(getLeadingCommentRanges(text, start) ?? []), ...(getTrailingCommentRanges(text, start) ?? [])];
-  for (const range of ranges) {
-    if (range.end > end || counted.has(range.pos)) continue;
-    counted.add(range.pos);
-    for (const [marker] of text.slice(range.pos, range.end).matchAll(/\b(TODO|FIXME)\b/gi)) {
-      if (marker.toUpperCase() === "TODO") health.todos++;
-      else health.fixmes++;
-    }
+  for (const range of ranges) countMarkers(text, range, end, counted, health);
+}
+
+/** Counts TODO and FIXME markers in one comment range. */
+function countMarkers(
+  text: string,
+  range: { pos: number; end: number },
+  end: number,
+  counted: Set<number>,
+  health: FileHealth,
+): void {
+  if (range.end > end || counted.has(range.pos)) return;
+  counted.add(range.pos);
+  for (const [marker] of text.slice(range.pos, range.end).matchAll(/\b(TODO|FIXME)\b/gi)) {
+    if (marker.toUpperCase() === "TODO") health.todos++;
+    else health.fixmes++;
   }
 }
 

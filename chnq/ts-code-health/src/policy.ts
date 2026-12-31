@@ -146,14 +146,21 @@ function dimensionThresholds(value: Record<string, unknown>): Threshold[] {
   }));
 }
 
-/** Validates the range and units for a single health threshold. */
-function healthLimit(name: string, value: unknown): number {
-  if (name.endsWith("_percent")) {
-    if (typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 100) return value;
-    throw new Error(`${name} must be a number from 0 to 100`);
-  }
+/** Validates a percentage health threshold. */
+function percentageLimit(name: string, value: unknown): number {
+  if (typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 100) return value;
+  throw new Error(`${name} must be a number from 0 to 100`);
+}
+
+/** Validates an integer health threshold. */
+function integerLimit(name: string, value: unknown): number {
   if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) return value;
   throw new Error(`${name} must be a nonnegative integer`);
+}
+
+/** Validates the range and units for a single health threshold. */
+function healthLimit(name: string, value: unknown): number {
+  return name.endsWith("_percent") ? percentageLimit(name, value) : integerLimit(name, value);
 }
 
 /** Builds validated raw metric thresholds in deterministic order. */

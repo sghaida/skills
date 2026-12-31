@@ -125,10 +125,10 @@ command -v tar >/dev/null 2>&1 || {
   exit 2
 }
 if [ "$SKILL" != go ]; then
-  command -v npm >/dev/null 2>&1 && command -v node >/dev/null 2>&1 || {
+  if ! command -v npm >/dev/null 2>&1 || ! command -v node >/dev/null 2>&1; then
     printf '%s\n' 'Node.js 22.18+ and npm are required to install ts-code-health.' >&2
     exit 2
-  }
+  fi
 fi
 
 if [ "$VERSION" = latest ]; then

@@ -252,6 +252,21 @@ function writeEvidence(view: ReturnType<typeof projectView>, limit: number | und
   if (displayed.length !== findings.length) console.log(`Findings: ${displayed.length}/${findings.length} shown`);
 }
 
+/** Writes the scored dimensions used by both complete and failed compact reports. */
+function writeDimensions(view: ReturnType<typeof projectView>): void {
+  for (const [dimension, score] of Object.entries(view.selection?.dimensions ?? view.dimensions)) {
+    console.log(`${dimension}: ${formatScore(score)}`);
+  }
+}
+
+/** Writes detail sections while keeping failed checks visible in passing summaries. */
+function writeDetailSections(view: ReturnType<typeof projectView>, options: ViewOptions, summarize: boolean): void {
+  const showDetails = !summarize || !isPassingSummary(view);
+  if (showDetails) writeDimensions(view);
+  writeChecks(view.policy, summarize);
+  if (showDetails) writeEvidence(view, options.format === "compact" ? options.maxFindings : undefined);
+}
+
 /** Writes the optional function explanations for ranked scopes. */
 function writeExplanations(items: ReturnType<typeof projectView>["hotspot_explanations"]): void {
   for (const item of items ?? []) {
@@ -271,14 +286,7 @@ function writeText(view: ReturnType<typeof projectView>, options: ViewOptions): 
   const compact = options.format === "compact";
   writeStatus(view, compact);
   const summarize = compact && !options.verbose;
-  const showDetails = !summarize || !isPassingSummary(view);
-  if (showDetails) {
-    for (const [dimension, score] of Object.entries(view.selection?.dimensions ?? view.dimensions)) {
-      console.log(`${dimension}: ${formatScore(score)}`);
-    }
-  }
-  writeChecks(view.policy, summarize);
-  if (showDetails) writeEvidence(view, compact ? options.maxFindings : undefined);
+  writeDetailSections(view, options, summarize);
   writeExplanations(view.hotspot_explanations);
   writeDiagnostics(view.diagnostics);
   if (view.dependencies.unresolved_runtime_imports > 0) {
@@ -298,7 +306,8 @@ export function saveProjectReport(project: ProjectReport, policy: PolicyResult |
     console.error("Full report not updated: analysis is incomplete");
     return;
   }
-  const { selection: _selection, ...full } = options;
+  const full = { ...options };
+  delete full.selection;
   updateFullReport(options.root, projectView(project, project.files, policy, { ...full, explain: false, hotspotsScope: "file" }));
 }
 

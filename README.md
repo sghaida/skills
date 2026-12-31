@@ -226,7 +226,7 @@ Model-token or task-cost savings require a workload-specific benchmark.
 
 ### Quick start
 
-The analyzer requires Go 1.27.3. It has no third-party Go dependencies.
+The analyzer requires Go 1.27.5. It has no third-party Go dependencies.
 
 From the repository root, analyze a Go repository as text:
 
@@ -1338,7 +1338,7 @@ validate thresholds against varied Go services and manually rated examples.
 
 ### Developer dependencies
 
-The development workflow requires Go 1.27.3 and the latest
+The development workflow requires Go 1.27.5 and the latest
 `golangci-lint` v2 CLI. The Makefile installs `golangci-lint` automatically
 when running the lint target:
 

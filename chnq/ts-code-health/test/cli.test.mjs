@@ -34,6 +34,69 @@ function measurementFiles(report) {
   return report.files.map(({ code_health_score, classification, dimensions, scoring_version, file_count, function_count, dependency_metrics, health, ...file }) => file);
 }
 
+const stableProject = {
+  schema_version: "1.3",
+  language: "typescript",
+  max_score: 10,
+  analysis_status: "complete",
+  files: [
+    {
+      path: "a.tsx",
+      status: "parsed",
+      functions: [{
+        name: "View",
+        line: 1,
+        column: 21,
+        source_lines: 1,
+        branching_complexity: 0,
+        max_nesting: 0,
+        body_tokens: 7,
+        duplicated_tokens: 0,
+      }],
+      imports: [],
+      findings: [],
+    },
+    { path: "z.ts", status: "parsed", functions: [], imports: [], findings: [] },
+  ],
+  diagnostics: [],
+  metrics: {
+    function_count: 1,
+    duplication: { window_tokens: 35, total_tokens: 7, duplicated_tokens: 0 },
+  },
+  dependencies: {
+    internal_runtime_edges: 0,
+    internal_type_only_edges: 0,
+    max_runtime_fan_out: 0,
+    max_runtime_fan_in: 0,
+    max_runtime_dependency_depth: 1,
+    unresolved_runtime_imports: 0,
+    runtime_cycles: [],
+  },
+  scoring_version: "ts-v0.1.0",
+  code_health_score: 10,
+  classification: "excellent",
+  dimensions: { complexity: 10, structure: 10, duplication: 10, coupling: 10 },
+  configuration: { include_tests: true, excluded_test_files: 0 },
+  health: {
+    source_lines: 2, exported_declarations: 2, documented_exports: 0, todos: 0, fixmes: 0,
+    documentation_percent: 0, max_function_lines: 1, max_branching_complexity: 0,
+    max_nesting: 0, duplication_percent: 0, git_churn: null,
+  },
+};
+
+function stableReport(t) {
+  const dir = fixture(t, {
+    "tsconfig.json": '{"include":["*.ts","*.tsx"],"exclude":["excluded.tsx"]}',
+    "z.ts": "export const total = 1;",
+    "a.tsx": "export const View = () => <main>Hello</main>;",
+    "excluded.tsx": "const broken = <main>;",
+  });
+  const result = run(dir, "tsconfig.json", "--format", "json");
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  return { dir, stdout: result.stdout, report: JSON.parse(result.stdout) };
+}
+
 test("parses the TypeScript and TSX files selected by the config", (t) => {
   const dir = fixture(t, {
     "tsconfig.json": '{"files":["helper.ts","view.tsx"]}',
@@ -105,71 +168,18 @@ test("rejects a config that explicitly lists a missing source file", (t) => {
 });
 
 test("emits stable JSON for the selected files only, in path order", (t) => {
-  const dir = fixture(t, {
-    "tsconfig.json": '{"include":["*.ts","*.tsx"],"exclude":["excluded.tsx"]}',
-    "z.ts": "export const total = 1;",
-    "a.tsx": "export const View = () => <main>Hello</main>;",
-    "excluded.tsx": "const broken = <main>;",
-  });
-  const first = run(dir, "tsconfig.json", "--format", "json");
-  assert.equal(first.status, 0, first.stderr);
-  assert.equal(first.stderr, "");
-  const report = JSON.parse(first.stdout);
+  const { report } = stableReport(t);
   const { directories, hotspots, ...project } = report;
-  assert.deepEqual({ ...project, files: measurementFiles(report) }, {
-    schema_version: "1.3",
-    language: "typescript",
-    max_score: 10,
-    analysis_status: "complete",
-    files: [
-      {
-        path: "a.tsx",
-        status: "parsed",
-        functions: [{
-          name: "View",
-          line: 1,
-          column: 21,
-          source_lines: 1,
-          branching_complexity: 0,
-          max_nesting: 0,
-          body_tokens: 7,
-          duplicated_tokens: 0,
-        }],
-        imports: [],
-        findings: [],
-      },
-      { path: "z.ts", status: "parsed", functions: [], imports: [], findings: [] },
-    ],
-    diagnostics: [],
-    metrics: {
-      function_count: 1,
-      duplication: { window_tokens: 35, total_tokens: 7, duplicated_tokens: 0 },
-    },
-    dependencies: {
-      internal_runtime_edges: 0,
-      internal_type_only_edges: 0,
-      max_runtime_fan_out: 0,
-      max_runtime_fan_in: 0,
-      max_runtime_dependency_depth: 1,
-      unresolved_runtime_imports: 0,
-      runtime_cycles: [],
-    },
-    scoring_version: "ts-v0.1.0",
-    code_health_score: 10,
-    classification: "excellent",
-    dimensions: { complexity: 10, structure: 10, duplication: 10, coupling: 10 },
-    configuration: { include_tests: true, excluded_test_files: 0 },
-    health: {
-      source_lines: 2, exported_declarations: 2, documented_exports: 0, todos: 0, fixmes: 0,
-      documentation_percent: 0, max_function_lines: 1, max_branching_complexity: 0,
-      max_nesting: 0, duplication_percent: 0, git_churn: null,
-    },
-  });
+  assert.deepEqual({ ...project, files: measurementFiles(report) }, stableProject);
   assert.deepEqual(directories.map(({ path, file_count }) => [path, file_count]), [[".", 2]]);
   assert.deepEqual(hotspots, []);
+});
+
+test("renders stable JSON independently of the current working directory", (t) => {
+  const { dir, stdout } = stableReport(t);
   const second = run(tmpdir(), join(dir, "tsconfig.json"), "--format", "json");
   assert.equal(second.status, 0, second.stderr);
-  assert.equal(second.stdout, first.stdout);
+  assert.equal(second.stdout, stdout);
 });
 
 test("emits a partial JSON report with parsed, malformed, and missing files", (t) => {
