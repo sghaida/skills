@@ -16,6 +16,15 @@ Open the Go project you want to analyze in your agent. Replace the sample
 `internal/orders` paths below with paths relative to that project's module
 root. Analyze separate Go modules individually.
 
+On the next complete skill scan, or on the first if no report exists, look
+for `.code-health/go-full-scan.json` at the Go scan root or
+`.code-health/ts-full-scan.json` beside the TypeScript config. These ignored
+files contain the full report even when the displayed result is focused.
+The saved `git` metadata describes the local checkout and refreshes on
+invocation, even on a cache hit. The skill does not watch or fetch remote
+branches. See [the TypeScript CLI guide](chnq/ts-code-health/README.md) for
+TypeScript/React commands.
+
 ### Claude Code
 
 Install for your user account:
@@ -182,7 +191,7 @@ make test
 make vet
 ```
 
-All commands succeed cleanly. Binary is located at `chnq/.build/go-code-health`.
+All commands succeed cleanly. Binary is located at `chnq/go-code-health/.build/go-code-health`.
 
 ---
 
@@ -191,7 +200,7 @@ All commands succeed cleanly. Binary is located at `chnq/.build/go-code-health`.
 ### First run (full analysis + cache)
 
 ```bash
-./chnq/.build/go-code-health -path . --explain-hotspots
+./chnq/go-code-health/.build/go-code-health -path . --explain-hotspots
 ```
 
 Result:
@@ -203,7 +212,7 @@ Result:
 ### Second run (instant, from cache)
 
 ```bash
-./chnq/.build/go-code-health -path . --explain-hotspots
+./chnq/go-code-health/.build/go-code-health -path . --explain-hotspots
 ```
 
 Result:
@@ -215,7 +224,7 @@ Result:
 ### After code changes (incremental)
 
 ```bash
-./chnq/.build/go-code-health -path . --explain-hotspots
+./chnq/go-code-health/.build/go-code-health -path . --explain-hotspots
 ```
 
 Result:
@@ -235,6 +244,7 @@ Result:
 | `--no-cache` | false | Ignore cache and force full scan | Full analysis |
 | `--cache-info` | false | Show cache status | Cache version and age |
 | `--cache-file` | default cache | Custom cache location | Custom path |
+| `--save-report` | false in the Go CLI; true in the skill launcher | Save the full JSON report with local Git provenance | `make run ARGS="--save-report"` |
 | `--explain-hotspots` | false | Generate explanations | Markdown analysis |
 | `--hotspots-scope` | file | Explanation scope | `--hotspots-scope=package` |
 
@@ -270,43 +280,43 @@ to 5 methods:
 ### Standard scan with explanations
 
 ```bash
-./chnq/.build/go-code-health -path . --explain-hotspots
+./chnq/go-code-health/.build/go-code-health -path . --explain-hotspots
 ```
 
 ### Force fresh scan (ignore cache)
 
 ```bash
-./chnq/.build/go-code-health -path . --no-cache --explain-hotspots
+./chnq/go-code-health/.build/go-code-health -path . --no-cache --explain-hotspots
 ```
 
 ### Check cache status
 
 ```bash
-./chnq/.build/go-code-health --cache-info
+./chnq/go-code-health/.build/go-code-health --cache-info
 ```
 
 ### Use custom cache location
 
 ```bash
-./chnq/.build/go-code-health -path . --cache-file=/custom/path/.cache --explain-hotspots
+./chnq/go-code-health/.build/go-code-health -path . --cache-file=/custom/path/.cache --explain-hotspots
 ```
 
 ### High parallelism (for powerful machines)
 
 ```bash
-./chnq/.build/go-code-health -path . --workers=64
+./chnq/go-code-health/.build/go-code-health -path . --workers=64
 ```
 
 ### Package-level explanations (instead of file-level)
 
 ```bash
-./chnq/.build/go-code-health -path . --explain-hotspots --hotspots-scope=package
+./chnq/go-code-health/.build/go-code-health -path . --explain-hotspots --hotspots-scope=package
 ```
 
 ### JSON output with caching
 
 ```bash
-./chnq/.build/go-code-health -path . -format json
+./chnq/go-code-health/.build/go-code-health -path . -format json
 ```
 
 ---
@@ -383,13 +393,13 @@ Already added to `.gitignore` — cache won't commit.
 ### Force cache refresh
 
 ```bash
-./chnq/.build/go-code-health -path . --no-cache
+./chnq/go-code-health/.build/go-code-health -path . --no-cache
 ```
 
 ### Check cache status again
 
 ```bash
-./chnq/.build/go-code-health --cache-info
+./chnq/go-code-health/.build/go-code-health --cache-info
 ```
 
 ---
@@ -412,14 +422,14 @@ Already added to `.gitignore` — cache won't commit.
 
 ```bash
 # Force full scan and update cache
-./chnq/.build/go-code-health -path . --no-cache --explain-hotspots
+./chnq/go-code-health/.build/go-code-health -path . --no-cache --explain-hotspots
 ```
 
 ### Want to see what changed
 
 ```bash
 # Check cache status
-./chnq/.build/go-code-health --cache-info
+./chnq/go-code-health/.build/go-code-health --cache-info
 
 # See if hash matches current code
 ```
@@ -436,7 +446,7 @@ Results depend on code metrics. If they differ from expected:
 
 ```bash
 # Check cache status first
-./chnq/.build/go-code-health --cache-info
+./chnq/go-code-health/.build/go-code-health --cache-info
 
 # If cache valid, should be <10ms
 # If cache invalid, full scan takes ~300ms
@@ -448,15 +458,15 @@ Results depend on code metrics. If they differ from expected:
 
 ### New Files Created
 
-- `chnq/cmd/go-code-health/parallel_pool.go` (98 lines)
-- `chnq/cmd/go-code-health/cache.go` (161 lines)
-- `chnq/cmd/go-code-health/hotspots_explainer.go` (248 lines)
-- `chnq/cmd/go-code-health/incremental.go` (122 lines)
+- `chnq/go-code-health/cmd/go-code-health/parallel_pool.go` (98 lines)
+- `chnq/go-code-health/cmd/go-code-health/cache.go` (161 lines)
+- `chnq/go-code-health/cmd/go-code-health/hotspots_explainer.go` (248 lines)
+- `chnq/go-code-health/cmd/go-code-health/incremental.go` (122 lines)
 - Plus comprehensive test files (+500 lines)
 
 ### Modified Files
 
-- `chnq/cmd/go-code-health/main.go` (added 6 CLI flags, cache integration)
+- `chnq/go-code-health/cmd/go-code-health/main.go` (added 6 CLI flags, cache integration)
 - `.gitignore` (added `.chnq-health-status`)
 
 ### Testing
@@ -472,7 +482,7 @@ Results depend on code metrics. If they differ from expected:
 ### Immediate Use
 
 1. Run `make build` to build the binary
-2. Try `./chnq/.build/go-code-health --help` to see all options
+2. Try `./chnq/go-code-health/.build/go-code-health --help` to see all options
 3. Use `--explain-hotspots` flag for detailed analysis
 4. Cache is automatic — just run the tool
 
@@ -520,6 +530,6 @@ the standard library and is fully tested and validated.
 
 Questions? Check:
 
-1. `./chnq/.build/go-code-health --help` — CLI help
+1. `./chnq/go-code-health/.build/go-code-health --help` — CLI help
 2. `IMPLEMENTATION_COMPLETE.md` — Full technical details
 3. `VERIFICATION_CHECKLIST.md` — Test results and quality metrics

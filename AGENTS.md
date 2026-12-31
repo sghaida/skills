@@ -3,8 +3,9 @@
 ## Repository structure
 
 - This repository contains reusable agent skills.
-- `chnq/` is the Code Health and Quality skill.
-- The Go module for `chnq` is `chnq/go.mod`; it is not at the repository root.
+- `chnq/` contains the Go and TypeScript code health packages.
+- The Go module is `chnq/go-code-health/go.mod`.
+- The standalone TypeScript CLI and its npm manifest are in `chnq/ts-code-health/`.
 - Keep skill-specific implementation and documentation inside the relevant skill
   directory. Keep repository-wide documentation at the root.
 
@@ -18,7 +19,7 @@ make vet
 make build
 ```
 
-The default Go project directory is `chnq`. Override it with
+The default Go project directory is `chnq/go-code-health`. Override it with
 `PROJECT_DIR=/path/to/project` when needed.
 
 ## Go code changes
@@ -40,14 +41,31 @@ The default Go project directory is `chnq`. Override it with
 - Keep lint settings in the root [.golangci.yml](.golangci.yml) file.
 - Maintain at least 90% project code coverage.
 - Every Go source file must have a corresponding test file.
-- Keep the module path in `chnq/go.mod` consistent with package imports.
-- Do not commit generated files from `chnq/.build/`.
+- Keep the module path in `chnq/go-code-health/go.mod` consistent with package imports.
+- Do not commit generated files from `chnq/go-code-health/.build/`.
 
 ## Documentation changes
 
 - Update the root `README.md` for repository-level information.
-- Update `chnq/SKILL.md` for the skill's agent-facing behavior.
+- Update `chnq/go-code-health/SKILL.md` for the Go skill's agent-facing behavior.
+- Update `chnq/ts-code-health/SKILL.md` for the TypeScript skill's agent-facing
+  behavior and `chnq/ts-code-health/README.md` for CLI usage changes.
 - Keep usage examples accurate and runnable from the repository root.
+
+## TypeScript code changes
+
+- Use Node.js 22.18 or newer.
+- Install locked dependencies with `npm --prefix chnq/ts-code-health ci`.
+- Compile and test with `npm --prefix chnq/ts-code-health test`.
+- Check types and unused symbols with `npm --prefix chnq/ts-code-health run lint`.
+- Report CLI coverage with `npm --prefix chnq/ts-code-health run coverage`.
+- Keep analysis deterministic and do not execute target project code. Document
+  declared functions, interfaces, classes, and types with concise JSDoc.
+- Run the repository's TypeScript policy before and after source changes:
+  `sh chnq/scripts/analyze.sh chnq/ts-code-health/tsconfig.json --check --format compact`.
+  Report existing failures separately from regressions; do not lower thresholds
+  without approval.
+- Do not commit `chnq/ts-code-health/dist/`, dependencies, or analyzer caches.
 
 ## Git hygiene
 

@@ -12,6 +12,8 @@ coverage.out
 *.swo
 .chnq-health-status
 .chnq-health-status.tmp*
+.ts-code-health-cache.json
+.ts-code-health-cache.json.tmp-*
 
 # VS Code local workspace files
 .vscode/

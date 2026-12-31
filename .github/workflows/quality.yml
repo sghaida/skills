@@ -10,6 +10,33 @@ permissions:
   contents: read
 
 jobs:
+  typescript-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: chnq/ts-code-health
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.18.0'
+          cache: npm
+          cache-dependency-path: chnq/ts-code-health/package-lock.json
+
+      - name: Install TypeScript dependencies
+        run: npm ci
+
+      - name: Build and test TypeScript analyzer
+        run: |
+          npm run lint
+          npm run coverage
+
+      - name: Enforce TypeScript code health policy
+        run: npm exec --yes --package=jscpd-rs@0.1.12 -- sh scripts/analyze.sh tsconfig.json --check --format compact
+
   precheck-and-coverage:
     runs-on: ubuntu-latest
     steps:
@@ -19,7 +46,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version-file: chnq/go.mod
+          go-version-file: chnq/go-code-health/go.mod
 
       - name: Run precheck
         run: make precheck
