@@ -94,7 +94,7 @@ project policy. Missing required measurements fail instead of becoming zero.
 Keep the complete project root as `--path`. `--file` and `--package` filter
 displayed details only; neither changes the policy scope or analyzed inputs.
 
-See the [complete configuration example and calculations](../../README.md#project-policy-and-required-health-gate)
+See the [complete configuration example and calculations](../README.md#project-policy-and-required-health-gate)
 and [scoring model](scoring-model.md) for formulas.
 
 ## Recursion policy
