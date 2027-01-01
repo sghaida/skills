@@ -96,19 +96,26 @@ chmod +x install.sh
 The installer asks whether to install for Claude, Codex, or Copilot, and
 whether to install for the current project or the user environment. It
 defaults to Go and downloads the matching native binary without requiring a
-Go toolchain. Pass `--skill ts` for TypeScript only or `--skill both` for both
-skills. TypeScript requires Node.js 22.18+ and npm.
+Go toolchain. It detects the OS and architecture reported by `uname`.
 
-To pin the package version as well as the installer, set
-`GO_CODE_HEALTH_VERSION` to the release tag:
+| Operating system | ARM64 (Apple Silicon on macOS) | x86-64 (Intel/AMD) |
+| --- | --- | --- |
+| macOS | `darwin-arm64` | `darwin-amd64` |
+| Linux | `linux-arm64` | `linux-amd64` |
+
+Pass `--skill ts` for TypeScript only or `--skill both` for both skills.
+TypeScript requires Node.js 22.18+ and npm.
+
+The installer uses the latest published release by default. To update, rerun
+the same installer with the same skill, target, and scope. To install or roll
+back to a specific release, pass its tag:
 
 ```sh
-curl --fail --location \
-  https://github.com/sghaida/skills/releases/download/v0.0.4/install.sh \
-  --output install.sh
-chmod +x install.sh
-GO_CODE_HEALTH_VERSION=v0.0.4 ./install.sh --skill both --target copilot --scope project
+./install.sh --version v0.0.4 --skill go --target copilot --scope project
+./install.sh --version latest --skill go --target copilot --scope project
 ```
+
+`GO_CODE_HEALTH_VERSION` also works; `--version` takes precedence.
 
 Non-interactive examples:
 

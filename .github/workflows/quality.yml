@@ -43,6 +43,9 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Test release installer
+        run: sh tests/install.sh
+
       - name: Set up Go
         uses: actions/setup-go@v5
         with:

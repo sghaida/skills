@@ -9,15 +9,22 @@ SKILL="go"
 
 usage() {
   printf '%s\n' \
-    'Usage: ./install.sh [--skill go|ts|both] [--target claude|codex|copilot] [--scope user|project]' \
+    'Usage: ./install.sh [--version TAG|latest] [--skill go|ts|both]' \
+    '                    [--target claude|codex|copilot] [--scope user|project]' \
     '' \
-    'Installs code health skills from a tagged release. Defaults to Go only.' \
+    'Installs or updates code health skills. Defaults to the latest release and Go only.' \
+    '--version overrides GO_CODE_HEALTH_VERSION.' \
     'TypeScript requires Node.js 22.18+ and npm.' \
     'Defaults to interactive prompts when target or scope is omitted.'
 }
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
+    --version)
+      [ "$#" -ge 2 ] || { printf '%s\n' '--version requires a value' >&2; exit 2; }
+      VERSION=$2
+      shift 2
+      ;;
     --skill)
       [ "$#" -ge 2 ] || { printf '%s\n' '--skill requires a value' >&2; exit 2; }
       SKILL=$2
@@ -45,19 +52,33 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
+validate_version() {
+  case "$VERSION" in
+    ""|.*|-*|*[!a-zA-Z0-9._-]*)
+      printf 'Invalid release version: %s\n' "$VERSION" >&2
+      exit 2
+      ;;
+  esac
+}
+
+validate_version
+
 case "$SKILL" in
   go|ts|both) ;;
   *) printf 'Unsupported skill: %s\n' "$SKILL" >&2; exit 2 ;;
 esac
 
 if [ "$SKILL" != ts ]; then
-  case "$(uname -s):$(uname -m)" in
-    Darwin:arm64) PLATFORM=darwin-arm64 ;;
-    Darwin:x86_64) PLATFORM=darwin-amd64 ;;
-    Linux:x86_64) PLATFORM=linux-amd64 ;;
+  OS=$(uname -s)
+  ARCH=$(uname -m)
+  case "$OS:$ARCH" in
+    Darwin:arm64|Darwin:aarch64) PLATFORM=darwin-arm64 ;;
+    Darwin:x86_64|Darwin:amd64) PLATFORM=darwin-amd64 ;;
+    Linux:x86_64|Linux:amd64) PLATFORM=linux-amd64 ;;
     Linux:aarch64|Linux:arm64) PLATFORM=linux-arm64 ;;
     *)
-      printf 'Unsupported Go release platform: %s/%s\n' "$(uname -s)" "$(uname -m)" >&2
+      printf 'No Go release binary for %s/%s. Use macOS or Linux on ARM64 or x86-64.\n' \
+        "$OS" "$ARCH" >&2
       exit 2
       ;;
   esac
@@ -132,10 +153,11 @@ if [ "$SKILL" != go ]; then
 fi
 
 if [ "$VERSION" = latest ]; then
-  VERSION=$(curl --fail --location --silent --show-error \
-    "https://api.github.com/repos/$REPOSITORY/releases/latest" |
-    sed -n 's/.*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
+  RELEASE=$(curl --fail --location --silent --show-error \
+    "https://api.github.com/repos/$REPOSITORY/releases/latest")
+  VERSION=$(printf '%s\n' "$RELEASE" | sed -n 's/.*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
   [ -n "$VERSION" ] || { printf '%s\n' 'Could not determine the latest release tag.' >&2; exit 2; }
+  validate_version
 fi
 BASE_URL="https://github.com/$REPOSITORY/releases/download/$VERSION"
 TEMP_DIR=$(mktemp -d)
@@ -155,13 +177,32 @@ download_package() {
 install_package() {
   mkdir -p "$DEST/$2"
   cp -RP "$TEMP_DIR/$1/." "$DEST/$2/"
-  printf 'Installed %s for %s at %s\n' "$2" "$TARGET" "$DEST/$2"
+  if [ "$2" = go-code-health ]; then
+    binary="$DEST/$2/bin/go-code-health"
+    if [ -d "$binary" ]; then
+      printf 'Cannot install Go binary over a directory: %s\n' "$binary" >&2
+      return 1
+    fi
+    # Replace the executable without overwriting a file another process may be using.
+    staged_bin=$(mktemp "$DEST/$2/bin/.go-code-health.XXXXXX")
+    if ! cp -p "$TEMP_DIR/go-code-health" "$staged_bin" ||
+      ! mv -f "$staged_bin" "$binary"; then
+      rm -f "$staged_bin"
+      return 1
+    fi
+  fi
+  printf 'Installed %s %s for %s at %s\n' "$2" "$VERSION" "$TARGET" "$DEST/$2"
 }
 
 if [ "$SKILL" != ts ]; then
   GO_PACKAGE="go-code-health-$VERSION-$PLATFORM"
   download_package "$GO_PACKAGE"
+  [ -f "$TEMP_DIR/$GO_PACKAGE/bin/go-code-health" ] || {
+    printf 'Release archive is missing the Go binary: %s\n' "$GO_PACKAGE" >&2
+    exit 2
+  }
   chmod +x "$TEMP_DIR/$GO_PACKAGE/bin/go-code-health"
+  mv "$TEMP_DIR/$GO_PACKAGE/bin/go-code-health" "$TEMP_DIR/go-code-health"
 fi
 
 if [ "$SKILL" != go ]; then

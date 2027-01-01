@@ -129,11 +129,20 @@ jobs:
 
       - name: Generate checksums
         working-directory: dist
-        run: sha256sum install.sh *.tar.gz > checksums.txt
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          set -- install.sh "ts-code-health-$TAG.tar.gz"
+          for platform in darwin-arm64 darwin-amd64 linux-arm64 linux-amd64; do
+            set -- "$@" "go-code-health-$TAG-$platform.tar.gz"
+          done
+          sha256sum "$@" > checksums.txt
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
+          fail_on_unmatched_files: true
           files: |
             dist/*.tar.gz
             dist/install.sh
