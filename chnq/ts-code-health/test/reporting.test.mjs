@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -163,22 +163,31 @@ test("a configured long-function limit affects findings and focused scores, not 
 });
 
 for (const [engine, optIn] of [["jscpd", "TS_CODE_HEALTH_TEST_JSCPD"], ["jscpd-rs", "TS_CODE_HEALTH_TEST_JSCPD_RS"]]) {
-  test(`${engine} policy returns selected TSX clones without changing the built-in score`, {
+  test(`${engine} policy returns selected TSX clones and selects the expected scorer`, {
     skip: process.env[optIn] !== "1" && `requires ${engine}`,
   }, (t) => {
     const component = "export const View = () => <section>\n" +
       Array.from({ length: 20 }, (_, line) => `<p>Line ${line}</p>\n`).join("") + "</section>;\n";
     const { scan } = project(t, {
       "tsconfig.json": '{"files":["a.tsx","b.tsx"]}',
-      ".ts-code-health.json": JSON.stringify({ minimum_score: 0, duplication_engine: engine }),
+      ".ts-code-health.json": JSON.stringify({
+        minimum_score: 0, duplication_engine: engine,
+        ...(engine === "jscpd-rs" && { health_thresholds: { maximum_duplication_percent: 49 } }),
+      }),
       "a.tsx": component, "b.tsx": component, "excluded.tsx": component,
     });
     const builtIn = scan("--format", "json");
     assert.equal(builtIn.status, 0, builtIn.stderr);
     const alternate = scan("--format", "json", "--check");
-    assert.equal(alternate.status, 0, alternate.stderr);
+    assert.equal(alternate.status, engine === "jscpd-rs" ? 3 : 0, alternate.stderr);
     const report = JSON.parse(alternate.stdout);
-    assert.deepEqual(report.dimensions, JSON.parse(builtIn.stdout).dimensions);
+    if (engine === "jscpd-rs") {
+      assert.equal(report.configuration.duplication_engine, "jscpd-rs");
+      assert.equal(report.health.duplication_percent, 50);
+      assert.equal(report.dimensions.duplication, 5);
+    } else {
+      assert.deepEqual(report.dimensions, JSON.parse(builtIn.stdout).dimensions);
+    }
     assert.equal(report.alternate_duplication.engine, engine);
     assert.equal(report.alternate_duplication.clones.length, 1);
     const [{ first, second }] = report.alternate_duplication.clones;
@@ -188,6 +197,39 @@ for (const [engine, optIn] of [["jscpd", "TS_CODE_HEALTH_TEST_JSCPD"], ["jscpd-r
     assert.match(conflict.stderr, /conflicts with the configured duplication_engine/);
   });
 }
+
+test("inverted Rust clone pairs do not block built-in policy checks", { skip: process.platform === "win32" }, (t) => {
+  const { cwd, scan } = project(t, {
+    "tsconfig.json": '{"files":["a.ts","b.ts"]}',
+    ".ts-code-health.json": '{"minimum_score":0,"duplication_engine":"jscpd-rs","health_thresholds":{"maximum_duplication_percent":10}}',
+    "a.ts": "export const a = 1;\n",
+    "b.ts": "export const b = 2;\n",
+    "bin/jscpd": `#!/bin/sh
+if [ "$1" = "--version" ]; then echo 0.1.12; exit 0; fi
+while [ "$1" != "--output" ]; do shift; done
+mkdir -p "$2" || exit 1
+cat > "$2/jscpd-report.json" <<'JSON'
+{"statistics":{"total":{"tokens":100,"duplicatedTokens":50}},"duplicates":[
+  {"firstFile":{"name":"0.ts","start":1,"end":1},"secondFile":{"name":"1.ts","start":1,"end":1}},
+  {"firstFile":{"name":"0.ts","start":1,"end":1},"secondFile":{"name":"1.ts","start":42,"end":40}}
+]}
+JSON
+`,
+  });
+  chmodSync(join(cwd, "bin/jscpd"), 0o700);
+  const result = spawnSync(process.execPath, [cli, "tsconfig.json", "--check", "--format", "json", "--no-save-report"], {
+    cwd, encoding: "utf8", timeout: 10_000, env: { ...process.env, PATH: `${join(cwd, "bin")}:${process.env.PATH ?? ""}` },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, /scoring duplication with internal detector: .*inverted line range/);
+  const report = JSON.parse(result.stdout);
+  const internal = JSON.parse(scan("--format", "json").stdout);
+  assert.deepEqual(report.dimensions, internal.dimensions);
+  assert.deepEqual(report.metrics.duplication, internal.metrics.duplication);
+  assert.equal(report.configuration.duplication_engine, "internal");
+  assert.match(report.configuration.duplication_fallback, /inverted line range/);
+  assert.equal(report.alternate_duplication, undefined);
+});
 
 test("focused views keep project scores, findings evidence, and policy project-wide", (t) => {
   const nested = "if (flag) ".repeat(11);
@@ -257,7 +299,7 @@ test("enforces raw dependency limits on the full graph and excludes configured t
   assert.equal(result.status, 3, result.stderr);
   const report = JSON.parse(result.stdout);
   assert.equal(report.analysis_status, "complete");
-  assert.deepEqual(report.configuration, { include_tests: false, excluded_test_files: 2 });
+  assert.deepEqual(report.configuration, { include_tests: false, excluded_test_files: 2, duplication_engine: "internal" });
   assert.deepEqual(report.files[0].dependency_metrics, {
     runtime_fan_in: 0, runtime_fan_out: 1, runtime_dependency_depth: 2,
   });

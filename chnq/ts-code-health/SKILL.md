@@ -37,9 +37,11 @@ description: Measure structural maintainability in TypeScript and React projects
   runtime edges before recommending new boundaries; a type-only edge is
   not evidence of a runtime cycle. Report unresolved imports or unassigned
   files as limitations, not as evidence of a clean graph.
-- Distinguish built-in scored duplication from optional `jscpd` or `jscpd-rs` clone
-  pairs. Review clones before extracting helpers; similar tokens do not
-  prove that the behavior should share one abstraction.
+- Report the effective duplication engine. Rust statistics drive scoring when
+  valid; on Rust failure the internal detector scores the full project and the
+  report records the reason. JavaScript `jscpd` clone pairs are informational.
+  Review clones before extracting helpers; similar tokens do not prove the
+  behavior should share one abstraction.
 - For repeat local investigations, `--cache` can reuse a validated full
   report. Use `--check` for policy verdicts; it does not trust local cached
   results. After a fix, report what changed and which policy failures remain.

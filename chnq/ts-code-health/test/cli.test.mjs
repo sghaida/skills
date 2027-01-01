@@ -76,7 +76,7 @@ const stableProject = {
   code_health_score: 10,
   classification: "excellent",
   dimensions: { complexity: 10, structure: 10, duplication: 10, coupling: 10 },
-  configuration: { include_tests: true, excluded_test_files: 0 },
+  configuration: { include_tests: true, excluded_test_files: 0, duplication_engine: "internal" },
   health: {
     source_lines: 2, exported_declarations: 2, documented_exports: 0, todos: 0, fixmes: 0,
     documentation_percent: 0, max_function_lines: 1, max_branching_complexity: 0,

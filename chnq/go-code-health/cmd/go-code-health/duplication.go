@@ -46,10 +46,24 @@ type jscpdFormatStatistic struct {
 	Total   jscpdStatistic            `json:"total"`
 }
 
+// jscpdclone represents the reported line ranges for both sides of a clone
+type jscpdClone struct {
+	First  jscpdLocation `json:"firstFile"`
+	Second jscpdLocation `json:"secondFile"`
+}
+
+// jscpdlocation represents a clone's location in one source file
+type jscpdLocation struct {
+	Name  string `json:"name"`
+	Start int    `json:"start"`
+	End   int    `json:"end"`
+}
+
 // jscpdreport represents jscpd report data
 type jscpdReport struct {
+	Duplicates []jscpdClone `json:"duplicates"`
 	Statistics struct {
-		Total   jscpdStatistic                  `json:"total"`
+		Total   *jscpdStatistic                 `json:"total"`
 		Formats map[string]jscpdFormatStatistic `json:"formats"`
 	} `json:"statistics"`
 }
@@ -190,6 +204,21 @@ func readJSCPDReport(reportDir string) (jscpdReport, error) {
 	var report jscpdReport
 	if err := json.Unmarshal(data, &report); err != nil {
 		return jscpdReport{}, fmt.Errorf("parse jscpd-rs JSON report: %w", err)
+	}
+	for _, clone := range report.Duplicates {
+		for _, location := range [2]jscpdLocation{clone.First, clone.Second} {
+			if location.Start < 1 || location.End < location.Start {
+				return jscpdReport{}, fmt.Errorf(
+					"invalid jscpd-rs clone range in %q: %d to %d; duplication statistics are unavailable",
+					location.Name, location.Start, location.End,
+				)
+			}
+		}
+	}
+	total := report.Statistics.Total
+	if total == nil || total.Tokens < 0 || total.DuplicatedTokens < 0 ||
+		total.DuplicatedTokens > total.Tokens || total.PercentageTokens < 0 || total.PercentageTokens > 100 {
+		return jscpdReport{}, errors.New("invalid jscpd-rs total duplication statistics")
 	}
 	return report, nil
 }

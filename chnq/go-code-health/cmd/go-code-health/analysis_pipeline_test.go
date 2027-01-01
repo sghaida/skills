@@ -44,15 +44,6 @@ func TestPrepareAnalysisRejectsMissingPath(t *testing.T) {
 	}
 }
 
-func TestFinalizeDuplicationSummarySkipsExternalEngine(t *testing.T) {
-	summary := Summary{}
-	file := &sourceFile{duplicateTokens: 10, totalFunctionTokens: 20}
-	finalizeDuplicationSummary([]*sourceFile{file}, duplicationEngineJSCPDRS, &summary)
-	if summary.DuplicateTokens != 0 || summary.FunctionTokens != 0 {
-		t.Fatalf("external engine should not update internal totals: %+v", summary)
-	}
-}
-
 // testnestedmodulechurngate retains scan-relative history and excludes sibling files
 func TestNestedModuleChurnGate(t *testing.T) {
 	project := newParityProject(t)

@@ -453,6 +453,9 @@ func writeAnalysisCache(cacheMgr *CacheManager, scan ScanContext, manifest map[s
 		Report:         report,
 		ScanDurationMs: durationMs,
 	}
+	if report.Configuration.DuplicationEngine != scan.DuplicationEngine {
+		cache.Report = nil
+	}
 	if err := cacheMgr.WriteCache(cache); err != nil {
 		fmt.Fprintf(os.Stderr, "warning: failed to write cache: %v\n", err)
 	}

@@ -95,6 +95,60 @@ func TestJSCPDErrors(t *testing.T) {
 	}
 }
 
+// testjscpdreportrejectsinvertedranges checks that invalid clone evidence cannot supply scored statistics
+func TestJSCPDReportRejectsInvertedRanges(t *testing.T) {
+	dir := t.TempDir()
+	writeFixture(t, dir, "jscpd-report.json", `{
+		"statistics":{"total":{"tokens":20,"duplicatedTokens":4}},
+		"duplicates":[
+			{"firstFile":{"name":"a.go","start":1,"end":10},"secondFile":{"name":"b.go","start":12,"end":21}},
+			{"firstFile":{"name":"a.go","start":1,"end":10},"secondFile":{"name":"b.go","start":42,"end":40}}
+		]
+	}`)
+	report, err := readJSCPDReport(dir)
+	if err == nil || !strings.Contains(err.Error(), `"b.go": 42 to 40`) {
+		t.Fatalf("expected an inverted range error, got %v", err)
+	}
+	if report.Statistics.Total != nil {
+		t.Fatalf("invalid report returned scoreable statistics: %+v", report.Statistics.Total)
+	}
+}
+
+// testjscpdrustfallback checks that a malformed Rust report is replaced by a complete internal measurement
+func TestJSCPDRustFallback(t *testing.T) {
+	root := t.TempDir()
+	writeFixture(t, root, "go.mod", "module example.com/fallback\n")
+	writeFixture(t, root, "main.go", "package fallback\nfunc value() int { return 1 }\n")
+	writeFixture(t, root, projectConfigFileName, `{"version":1,"minimum_score":0,"duplication_engine":"jscpd-rs"}`)
+	script := filepath.Join(root, "jscpd")
+	writeFixture(t, root, "jscpd", `#!/bin/sh
+while [ "$#" -gt 0 ] && [ "$1" != "--output" ]; do shift; done
+printf '%s' '{"statistics":{"total":{"tokens":20,"duplicatedTokens":4,"percentageTokens":20}},"duplicates":[{"firstFile":{"start":1,"end":2},"secondFile":{"start":42,"end":40}}]}' > "$2/jscpd-report.json"
+`)
+	if err := os.Chmod(script, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", root+string(os.PathListSeparator)+os.Getenv("PATH"))
+	cachePath := filepath.Join(root, "cache.json")
+	code, output, diagnostics := runHealthCLI(t, "--path", root, "--check", "--format", "json", "--cache-file", cachePath)
+	var report Report
+	if code != 0 {
+		t.Fatalf("expected fallback check to complete: %d %s %s", code, diagnostics, output)
+	}
+	if err := json.Unmarshal([]byte(output), &report); err != nil {
+		t.Fatal(err)
+	}
+	if report.Configuration.DuplicationEngine != duplicationEngineInternal ||
+		!strings.Contains(strings.Join(report.Warnings, "\n"), "42 to 40") ||
+		report.Summary.DuplicateTokens != 0 || report.Summary.FunctionTokens == 0 {
+		t.Fatalf("expected internal measurement and Rust failure warning: %+v", report)
+	}
+	cache, err := NewCacheManager(cachePath).ReadCache()
+	if err != nil || cache.Report != nil {
+		t.Fatalf("fallback should not be cached as an exact report: %v", err)
+	}
+}
+
 // testjscpddetectorerrors checks failure reporting without using a host installation
 func TestJSCPDDetectorErrors(t *testing.T) {
 	for _, tt := range []struct {

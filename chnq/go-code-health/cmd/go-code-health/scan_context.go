@@ -12,7 +12,7 @@ import (
 
 // analysisRevision invalidates cached reports when analysis logic changes
 // measured results without a scoring-model version bump.
-const analysisRevision = "6"
+const analysisRevision = "8"
 
 // defaultCacheFileName is resolved against the analyzed project root when the
 // --cache-file flag is left at its default value.
@@ -29,6 +29,7 @@ type ScanContext struct {
 	IncludeGitChurn         bool
 	DuplicationEngine       string
 	EngineIdentity          string
+	duplicationError        error
 	BroadInterfaceThreshold int
 	GotoCheck               bool
 	MaxFunctionLines        int
@@ -82,8 +83,8 @@ func resolveScanPolicy(scan *ScanContext) error {
 	scan.MaxFunctionLines = config.MaxFunctionLines
 	scan.RecursionCheck = config.RecursionCheck
 	scan.ConfigHash = configFingerprint(raw, present)
-	scan.EngineIdentity, err = resolveEngineIdentity(engine)
-	return err
+	scan.EngineIdentity, scan.duplicationError = resolveEngineIdentity(engine)
+	return nil
 }
 
 // canonicalPath returns the absolute, symlink-resolved form of path. A path

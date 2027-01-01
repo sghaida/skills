@@ -105,15 +105,16 @@ order. Existing file-level dependency gates retain their meaning.
   Comments and whitespace between tokens are ignored; identifier and literal
   spellings are retained. Windows cannot cross a skipped nested function.
   Overlapping matches count each token once.
-  Add `--duplication-engine jscpd-rs` for a supplemental whole-file clone
-  report covering the selected `.ts` and `.tsx` sources. Install it with
+  Add `--duplication-engine jscpd-rs` to score duplication using its
+  whole-file token statistics for the selected `.ts` and `.tsx` sources. Install it with
   `make install-jscpd-rs` or put the Rust `jscpd` executable on `PATH`.
   `--duplication-engine jscpd` selects the JavaScript jscpd 4 executable
   instead. The analyzer uses isolated copies
   of the selected sources, not project-local jscpd config or ignore rules.
   `alternate_duplication` reports clone pairs with original paths and
-  line ranges; its results do not replace the exact-window policy metric
-  or score.
+  line ranges. The JavaScript detector is informational only. Function-level
+  clone metrics remain internal; focused views retain the project-wide
+  duplication dimension when scored by Rust.
 - **Dependencies:** TypeScript resolves static imports, re-exports,
   `import = require(...)`, and literal `import(...)` references with the target
   config. Selected files are internal; external packages and Node built-ins,
@@ -211,8 +212,15 @@ limit and scoring version.
 
 Set top-level `"duplication_engine": "jscpd-rs"` in a policy to run the
 Rust detector with `--check`. The policy also accepts `internal` or `jscpd`.
-An explicit CLI engine conflicting with the policy is rejected. External
-clone counts remain supplemental and do not replace the scored metric.
+An explicit CLI engine conflicting with the policy is rejected. A valid
+Rust result drives both the duplication dimension and
+`maximum_duplication_percent`. If Rust is unavailable, fails to run, or
+returns an invalid report, the analyzer warns and scores the entire
+duplication measurement with the internal detector instead. The policy
+applies the same thresholds to the resulting score. JSON records the
+effective `configuration.duplication_engine` and, on fallback, the
+`configuration.duplication_fallback` reason. Compare duplication scores only
+when the effective engines match.
 
 ```sh
 node chnq/ts-code-health/dist/cli.js /path/to/project/tsconfig.json --check --format json

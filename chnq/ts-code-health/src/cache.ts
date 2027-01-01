@@ -7,7 +7,7 @@ import type { FileSnapshot, FunctionMetrics, MetricsCache } from "./metrics.ts";
 import { isMissingFile, readRegularFile } from "./regular-file.ts";
 import type { ProjectReport } from "./report.ts";
 
-const cacheVersion = 3;
+const cacheVersion = 4;
 const cacheName = ".ts-code-health-cache.json";
 const cacheKind = "ts-code-health";
 const reportRevision = 1;

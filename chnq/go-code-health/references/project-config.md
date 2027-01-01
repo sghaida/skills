@@ -45,6 +45,10 @@ The policy must resolve to a regular file within that root.
   - `jscpd-rs` invokes the installed `jscpd` executable for broader clone
     detection. Install it with `make install-jscpd-rs`. The detector runs from
     a temporary directory with an isolated config and skips symlinked sources.
+    If Rust is unavailable, fails, or reports invalid clone ranges, the
+    internal detector scores the entire duplication measurement instead.
+    The report warns why and records `internal` as the effective engine.
+    Duplication scores may differ across engines.
     The launcher passes scan paths as arguments without a shell. Only put
     trusted executables in `PATH` or your local user installation directories.
 - `minimum_score` is required and must be between `0.0` and `10.0`. It is the

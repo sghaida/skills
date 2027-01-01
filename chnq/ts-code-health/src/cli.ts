@@ -320,6 +320,10 @@ function presentReport(
   policy: ReturnType<typeof readPolicy> | undefined,
   opts: ReturnType<typeof parseOptions>,
 ): number {
+  const fallback = report.configuration.duplication_fallback;
+  if (fallback !== undefined) {
+    console.error(`jscpd-rs failed; scoring duplication with internal detector: ${fallback}`);
+  }
   const verdict = policy && evaluatePolicy(report, policy);
   if (opts.saveReport) saveProjectReport(report, verdict, opts.view);
   return opts.needsReport ? renderReport(report, verdict, opts.view) : 0;

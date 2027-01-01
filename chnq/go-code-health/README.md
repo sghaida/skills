@@ -345,10 +345,11 @@ make install-jscpd-rs
 `make deps` also installs `jscpd-rs` automatically when the repository's
 `.go-code-health.json` selects `"duplication_engine": "jscpd-rs"`.
 
-The selected engine is recorded in `.go-code-health.json` and is included in
-the analyzer's JSON report. If `jscpd-rs` is selected but `jscpd` is not
-installed, the analyzer reports an explicit setup error rather than silently
-using a different engine.
+The selected engine is recorded in `.go-code-health.json`. If `jscpd-rs` is
+unavailable, fails to run, or returns an invalid report, the analyzer warns
+and uses the internal detector for the entire duplication measurement. The
+JSON report records the effective engine in `configuration.duplication_engine`
+and the reason in `warnings`. The same policy thresholds apply after fallback.
 
 On the first run, if the file is absent, the skill performs a full scan,
 shows the baseline, asks the user to choose the thresholds, and creates the

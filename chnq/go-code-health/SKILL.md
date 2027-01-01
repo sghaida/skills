@@ -40,7 +40,9 @@ tests and validation separately.
    Never silently change thresholds.
 7. Report the measured score (0-10), scoring version, policy status, failed or
    unavailable checks, relevant findings, and analysis warnings. A concise
-   passing summary is sufficient. Distinguish suggestions from measurements.
+   passing summary is sufficient. If the Rust detector fails, mention that the
+   internal detector supplied the duplication score and include the reason.
+   Distinguish suggestions from measurements.
 
 ## On-demand views and efficiency
 

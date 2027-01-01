@@ -42,7 +42,7 @@ type analysisInputs struct {
 	root                    string
 	summary                 Summary
 	paths                   []string
-	duplicationEngine       string
+	duplicationError        error
 	broadInterfaceThreshold int
 	module                  string
 	report                  Report
@@ -159,7 +159,7 @@ func prepareAnalysisContext(scan ScanContext) (analysisInputs, error) {
 	if err := validateSourceFiles(inputs.paths); err != nil {
 		return analysisInputs{}, fmt.Errorf("%w in %q", err, scan.Root)
 	}
-	inputs.duplicationEngine = scan.DuplicationEngine
+	inputs.duplicationError = scan.duplicationError
 	inputs.broadInterfaceThreshold = scan.BroadInterfaceThreshold
 	inputs.module = scan.ModulePath
 	inputs.report = newReport(scan)
@@ -191,16 +191,35 @@ func analyzeProjectModel(inputs *analysisInputs, files []*sourceFile, includeGit
 	}
 	analyzeArchitecture(files, inputs.broadInterfaceThreshold)
 	collectArchitectureHealth(files, &inputs.summary, inputs.broadInterfaceThreshold)
-	if err := completeDuplicationAnalysis(inputs, files); err != nil {
+	fallback := completeDuplicationAnalysis(inputs, files)
+	inputs.report.Summary = inputs.summary
+	if err := postProcessReport(&inputs.report, files, includeGitChurn, inputs.module != ""); err != nil {
 		return err
 	}
-	finalizeDuplicationSummary(files, inputs.duplicationEngine, &inputs.summary)
-	inputs.report.Summary = inputs.summary
-	return postProcessReport(&inputs.report, files, includeGitChurn, inputs.module != "")
+	if fallback != nil {
+		inputs.report.Warnings = append(inputs.report.Warnings,
+			fmt.Sprintf("jscpd-rs failed; scoring duplication with internal detector: %v", fallback))
+	}
+	return nil
 }
 
+// completeduplicationanalysis measures duplication and returns the reason for any fallback
 func completeDuplicationAnalysis(inputs *analysisInputs, parsedFiles []*sourceFile) error {
-	return detectProjectDuplication(inputs.root, parsedFiles, inputs.duplicationEngine, &inputs.summary)
+	config := &inputs.report.Configuration
+	var fallback error
+	if config.DuplicationEngine == duplicationEngineJSCPDRS {
+		fallback = inputs.duplicationError
+		if fallback == nil {
+			fallback = detectWithJSCPDRS(inputs.root, parsedFiles, &inputs.summary)
+		}
+		if fallback == nil {
+			return nil
+		}
+		config.DuplicationEngine = duplicationEngineInternal
+	}
+	detectDuplicates(parsedFiles, 35)
+	finalizeDuplicationSummary(parsedFiles, &inputs.summary)
+	return fallback
 }
 
 // postprocessreport handles post process report
@@ -241,20 +260,8 @@ func collectPackageHealth(files []*sourceFile, module string, summary *Summary) 
 	}
 }
 
-// detectprojectduplication handles detect project duplication
-func detectProjectDuplication(root string, files []*sourceFile, engine string, summary *Summary) error {
-	if engine == duplicationEngineJSCPDRS {
-		return detectWithJSCPDRS(root, files, summary)
-	}
-	detectDuplicates(files, 35)
-	return nil
-}
-
 // finalizeduplicationsummary handles finalize duplication summary
-func finalizeDuplicationSummary(files []*sourceFile, engine string, summary *Summary) {
-	if engine != duplicationEngineInternal {
-		return
-	}
+func finalizeDuplicationSummary(files []*sourceFile, summary *Summary) {
 	for _, file := range files {
 		summary.DuplicateTokens += file.duplicateTokens
 		summary.FunctionTokens += file.totalFunctionTokens

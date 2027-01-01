@@ -43,7 +43,13 @@ export interface ProjectReport extends Scores {
   dependencies: ReturnType<typeof summarizeDependencies>["summary"];
   package_architecture?: ReturnType<typeof summarizePackages>;
   alternate_duplication?: ReturnType<typeof detectJscpd>;
-  configuration: { include_tests: boolean; excluded_test_files: number; max_function_lines?: number };
+  configuration: {
+    include_tests: boolean;
+    excluded_test_files: number;
+    max_function_lines?: number;
+    duplication_engine: "internal" | "jscpd-rs";
+    duplication_fallback?: string;
+  };
   health: FileHealth & {
     max_function_lines: number;
     max_branching_complexity: number;
@@ -200,6 +206,17 @@ function cacheIdentity(inputs: ReturnType<typeof collectInputs>, options: Analys
   ]);
 }
 
+/** Runs the selected detector, preserving the reason for any Rust fallback. */
+function externalDuplication(sources: ReadonlyMap<string, SourceFile>, engine: DuplicationEngine) {
+  if (engine === "internal" || sources.size === 0) return {};
+  if (engine === "jscpd") return { alternate: detectJscpd(sources, engine) };
+  try {
+    return { alternate: detectJscpd(sources, engine) };
+  } catch (error) {
+    return { fallback: error instanceof Error ? error.message : String(error) };
+  }
+}
+
 /** Assembles health metrics and versioned scores from validated scan evidence. */
 function assembleReport(
   inputs: ReturnType<typeof collectInputs>, options: AnalysisOptions,
@@ -208,6 +225,8 @@ function assembleReport(
   const { imports, reportFiles, reportDiagnostics, sources } = inputs;
   const complete = reportDiagnostics.length === 0;
   const { files: measured, summary } = measureProject(sources, options.cache, options.lineLimit);
+  const { alternate, fallback } = externalDuplication(sources, options.engine);
+  if (alternate?.statistics) Object.assign(summary.duplication, alternate.statistics);
   const { files: graph, summary: dependencies } = summarizeDependencies(imports);
   const { max_function_lines, max_branching_complexity, max_nesting, ...health } =
     summarizeFiles(reportFiles, measured, imports, graph);
@@ -222,10 +241,13 @@ function assembleReport(
     diagnostics: reportDiagnostics,
     metrics: summary,
     dependencies,
+    ...(alternate && { alternate_duplication: alternate }),
     ...(packageArchitecture && { package_architecture: packageArchitecture }),
     configuration: {
       include_tests: options.includeTests,
       excluded_test_files: options.excludedTests,
+      duplication_engine: alternate?.statistics ? "jscpd-rs" : "internal",
+      ...(fallback !== undefined && { duplication_fallback: fallback }),
       ...(options.lineLimit !== undefined && { max_function_lines: options.lineLimit }),
     },
     health: {
@@ -254,9 +276,6 @@ export function buildProjectReport(
   const cached = cacheKey === undefined ? undefined : options.cache?.restoreReport(cacheKey);
   if (cached) return cached;
   const report = assembleReport(inputs, options, architecture);
-  if (options.engine !== "internal" && inputs.sources.size > 0) {
-    report.alternate_duplication = detectJscpd(inputs.sources, options.engine);
-  }
   if (cacheKey !== undefined) options.cache?.saveReport(cacheKey, report);
   return report;
 }

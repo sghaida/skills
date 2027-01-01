@@ -62,15 +62,14 @@ function scoreScope(project: ProjectReport, path: string, files: readonly File[]
     }
     maxFanOut = Math.max(maxFanOut, targets.size);
   }
+  const duplication = project.configuration.duplication_engine === "jscpd-rs"
+    ? project.metrics.duplication
+    : { window_tokens: project.metrics.duplication.window_tokens, total_tokens: total, duplicated_tokens: duplicated };
   return {
     path,
     file_count: files.length,
     function_count: functions.length,
-    ...scoreProject(project.analysis_status === "complete", [{ functions }], {
-      window_tokens: project.metrics.duplication.window_tokens,
-      total_tokens: total,
-      duplicated_tokens: duplicated,
-    }, {
+    ...scoreProject(project.analysis_status === "complete", [{ functions }], duplication, {
       max_runtime_fan_out: maxFanOut,
       unresolved_runtime_imports: unresolved,
       runtime_cycles: project.dependencies.runtime_cycles.filter((cycle) => cycle.some((member) => paths.has(member))),
@@ -216,7 +215,8 @@ function writeOverview(project: ProjectReport): void {
     console.log(`Packages: ${graph.packages.length} | Runtime cycles: ${graph.runtime_cycles.length} | Unassigned files: ${graph.unassigned_files}`);
   }
   if (project.alternate_duplication) {
-    console.log(`${project.alternate_duplication.engine}: ${project.alternate_duplication.clones.length} clone pairs (informational)`);
+    const qualifier = project.configuration.duplication_engine === "jscpd-rs" ? "used for duplication scoring" : "informational";
+    console.log(`${project.alternate_duplication.engine}: ${project.alternate_duplication.clones.length} clone pairs (${qualifier})`);
   }
 }
 

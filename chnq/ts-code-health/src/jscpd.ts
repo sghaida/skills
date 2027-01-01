@@ -34,7 +34,7 @@ function validLine(value: unknown): value is number {
 /** Maps a clone location from the staged file back to a source file. */
 function location(value: unknown, originals: ReadonlyMap<string, string>): CloneLocation {
   if (!isRecord(value) || typeof value.name !== "string" ||
-      !validLine(value.start) || !validLine(value.end) || value.end < value.start) {
+      !validLine(value.start) || !validLine(value.end)) {
     throw new Error("Invalid jscpd clone location");
   }
   const file = originals.get(basename(value.name));
@@ -85,14 +85,31 @@ function runDetector(executable: string, engine: Exclude<DuplicationEngine, "int
   if (result.status !== 0) throw new Error(`jscpd failed: ${result.stderr.trim() || (result.signal ?? result.status)}`);
 }
 
-/** Reads and validates clone evidence before mapping it back to source paths. */
-function readClones(output: string, originals: ReadonlyMap<string, string>): { first: CloneLocation; second: CloneLocation }[] {
+/** Validates the Rust detector's project-wide token counts for scoring. */
+function readTokenCounts(statistics: unknown) {
+  const total = isRecord(statistics) ? statistics.total : undefined;
+  if (!isRecord(total) || typeof total.tokens !== "number" || typeof total.duplicatedTokens !== "number" ||
+      !Number.isSafeInteger(total.tokens) || !Number.isSafeInteger(total.duplicatedTokens) ||
+      total.duplicatedTokens < 0 || total.tokens < total.duplicatedTokens) {
+    throw new Error("Invalid jscpd-rs total duplication statistics");
+  }
+  return { total_tokens: total.tokens, duplicated_tokens: total.duplicatedTokens };
+}
+
+/** Reads and validates clone evidence and any statistics used for scoring. */
+function readClones(output: string, originals: ReadonlyMap<string, string>, engine: Exclude<DuplicationEngine, "internal">) {
   const report: unknown = JSON.parse(readRegularFile(join(output, "jscpd-report.json")));
   if (!isRecord(report) || !Array.isArray(report.duplicates)) throw new Error("Invalid jscpd JSON report");
-  return report.duplicates.map((clone: unknown) => {
+  const clones = report.duplicates.map((clone: unknown) => {
     if (!isRecord(clone)) throw new Error("Invalid jscpd clone");
-    return { first: location(clone.firstFile, originals), second: location(clone.secondFile, originals) };
+    const first = location(clone.firstFile, originals);
+    const second = location(clone.secondFile, originals);
+    if (first.end_line < first.start_line || second.end_line < second.start_line) {
+      throw new Error("Invalid jscpd clone location: inverted line range");
+    }
+    return { first, second };
   });
+  return { clones, ...(engine === "jscpd-rs" && { statistics: readTokenCounts(report.statistics) }) };
 }
 
 /** Runs the optional detector on isolated copies of the analyzer's selected TS and TSX files. */
@@ -102,7 +119,7 @@ export function detectJscpd(sources: ReadonlyMap<string, SourceFile>, engine: Ex
   try {
     const staged = stageSources(sources, staging);
     runDetector(executable, engine, staging, staged);
-    return { engine, clones: readClones(staged.output, staged.originals) };
+    return { engine, ...readClones(staged.output, staged.originals, engine) };
   } finally {
     rmSync(staging, { recursive: true, force: true });
   }
